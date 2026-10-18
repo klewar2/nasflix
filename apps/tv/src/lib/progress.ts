@@ -8,6 +8,13 @@
 const PREFIX = 'nf_prog_';
 const END_THRESHOLD_SECONDS = 300; // 5 min
 
+/** Position considérée comme « vu » : ≤ 5 min restantes (ou > 95 %), et au moins la moitié lue. */
+export function isWatchedPosition(currentTime: number, duration: number): boolean {
+  if (!duration || duration <= 0) return false;
+  const pct = currentTime / duration;
+  return pct >= 0.5 && (duration - currentTime <= END_THRESHOLD_SECONDS || pct > 0.95);
+}
+
 function key(mediaId: number, episodeId?: number): string {
   return `${PREFIX}${mediaId}_${episodeId ?? 'm'}`;
 }

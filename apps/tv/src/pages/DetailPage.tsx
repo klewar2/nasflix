@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { getMediaById } from '../lib/api';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { getCollections, getMediaById, getMediaWatched, setEpisodeWatched, setMediaWatched } from '../lib/api';
+import CollectionPicker from '../components/CollectionPicker';
 import { KEY, useRemoteKeys } from '../hooks/useRemoteKeys';
 import { watchProgress } from '../lib/progress';
 import type { Screen } from '../App';
@@ -14,11 +15,34 @@ interface Props {
   onFocusNav: () => void;
 }
 
-type FocusZone = 'play' | 'back' | { zone: 'tab'; idx: number } | { zone: 'episode'; idx: number };
+type ActionButton = 'play' | 'watched' | 'lists' | 'back';
+type FocusZone =
+  | ActionButton
+  | { zone: 'tab'; idx: number }
+  | { zone: 'episode'; idx: number }
+  // Pastille « Vu » sous la carte d'épisode (↓ depuis l'épisode)
+  | { zone: 'epWatched'; idx: number };
+
+const NAV_KEYS: number[] = [KEY.UP, KEY.DOWN, KEY.LEFT, KEY.RIGHT, KEY.OK];
+
+const secondaryButtonStyle = (isFocused: boolean) => ({
+  display: 'flex', alignItems: 'center', gap: '0.31rem',
+  background: 'rgba(255,255,255,0.08)',
+  border: '1px solid var(--line-strong)',
+  padding: '14px 26px', borderRadius: '4px',
+  color: '#fff',
+  fontSize: '0.44rem', fontWeight: 600, cursor: 'pointer',
+  outline: isFocused ? '2px solid var(--accent)' : 'none',
+  outlineOffset: '5px',
+  boxShadow: isFocused ? '0 0 0 7px rgba(177,58,48,0.12)' : 'none',
+  transition: 'all 0.15s ease',
+});
 
 export default function DetailPage({ mediaId, mediaType, navigate, navFocused, onFocusNav }: Props) {
   const [focused, setFocused] = useState<FocusZone>('play');
   const [activeSeasonIdx, setActiveSeasonIdx] = useState(0);
+  const [listsOpen, setListsOpen] = useState(false);
+  const queryClient = useQueryClient();
   const episodeListRef = useRef<HTMLDivElement>(null);
   const focusedEpisodeRef = useRef<HTMLDivElement>(null);
   const tabBarRef = useRef<HTMLDivElement>(null);
@@ -28,6 +52,32 @@ export default function DetailPage({ mediaId, mediaType, navigate, navFocused, o
     queryKey: ['media', mediaId],
     queryFn: () => getMediaById(mediaId),
   });
+
+  const { data: watchedState } = useQuery({
+    queryKey: ['watched', 'media', mediaId],
+    queryFn: () => getMediaWatched(mediaId),
+  });
+  const movieWatched = watchedState?.watched ?? false;
+  const watchedEpisodeIds = new Set(watchedState?.episodeIds ?? []);
+
+  const { data: collections } = useQuery({
+    queryKey: ['collections', 'media', mediaId],
+    queryFn: () => getCollections(mediaId),
+  });
+  const inAnyList = collections?.some((c) => c.containsMedia) ?? false;
+
+  const watchedMutation = useMutation({
+    mutationFn: async ({ episodeId, watched }: { episodeId?: number; watched: boolean }) => {
+      if (episodeId) await setEpisodeWatched(episodeId, watched);
+      else await setMediaWatched(mediaId, watched);
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['watched'] }),
+  });
+  const toggleWatched = (episodeId?: number) => {
+    if (watchedMutation.isPending) return;
+    const current = episodeId ? watchedEpisodeIds.has(episodeId) : movieWatched;
+    watchedMutation.mutate({ episodeId, watched: !current });
+  };
 
   // Sort seasons descending, keep only episodes available on NAS or Jellyfin
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -57,78 +107,73 @@ export default function DetailPage({ mediaId, mediaType, navigate, navFocused, o
   const isSeries = mediaType === 'series';
   const hasTabs = isSeries && seasonGroups.length > 0;
 
+  const actionButtons: ActionButton[] = mediaType === 'movie' ? ['play', 'watched', 'lists', 'back'] : ['play', 'lists', 'back'];
+
+  const playEpisode = (ep: { id: number; seasonNumber: number; episodeNumber: number }) => navigate({
+    name: 'player', mediaId, episodeId: ep.id,
+    title: `${title} · S${String(ep.seasonNumber).padStart(2, '0')}E${String(ep.episodeNumber).padStart(2, '0')}`,
+    seriesTitle: title,
+    videoQuality: media?.videoQuality ?? undefined, hdr: media?.hdr,
+  });
+
+  const activateButton = (btn: ActionButton) => {
+    if (btn === 'back') navigate({ name: 'home' });
+    else if (btn === 'watched') toggleWatched();
+    else if (btn === 'lists') setListsOpen(true);
+    else if (mediaType === 'movie') navigate({ name: 'player', mediaId, title, videoQuality: media?.videoQuality ?? undefined, hdr: media?.hdr });
+    else if (hasTabs) setFocused({ zone: 'tab', idx: activeSeasonIdx });
+  };
+
   useRemoteKeys((e) => {
-    if (navFocused) return;
+    if (navFocused || listsOpen) return;
     if (e.keyCode === KEY.BACK) {
       navigate({ name: 'home' });
-    } else if (e.keyCode === KEY.UP) {
-      e.preventDefault();
-      if (typeof focused === 'object' && focused.zone === 'episode') {
-        if (focused.idx === 0) {
-          if (hasTabs) setFocused({ zone: 'tab', idx: activeSeasonIdx });
-          else setFocused('play');
-        } else setFocused({ zone: 'episode', idx: focused.idx - 1 });
-      } else if (typeof focused === 'object' && focused.zone === 'tab') {
-        setFocused('play');
-      } else if (focused === 'back') {
-        setFocused('play');
-      } else if (focused === 'play') {
-        onFocusNav();
-      }
-    } else if (e.keyCode === KEY.DOWN) {
-      e.preventDefault();
-      if (focused === 'play') {
-        if (hasTabs) setFocused({ zone: 'tab', idx: activeSeasonIdx });
-        else setFocused('back');
-      } else if (typeof focused === 'object' && focused.zone === 'tab') {
-        if (episodes.length > 0) setFocused({ zone: 'episode', idx: 0 });
-        else setFocused('back');
-      } else if (typeof focused === 'object' && focused.zone === 'episode') {
-        if (focused.idx + 1 < episodes.length) setFocused({ zone: 'episode', idx: focused.idx + 1 });
-        else setFocused('back');
-      }
-    } else if (e.keyCode === KEY.OK) {
-      e.preventDefault();
-      if (focused === 'back') navigate({ name: 'home' });
-      else if (focused === 'play' && mediaType === 'movie') navigate({ name: 'player', mediaId, title, videoQuality: media?.videoQuality ?? undefined, hdr: media?.hdr });
-      else if (focused === 'play' && hasTabs) setFocused({ zone: 'tab', idx: activeSeasonIdx });
-      else if (typeof focused === 'object' && focused.zone === 'tab') {
-        if (episodes.length > 0) setFocused({ zone: 'episode', idx: 0 });
-      } else if (typeof focused === 'object' && focused.zone === 'episode') {
-        const ep = episodes[focused.idx];
-        if (ep) navigate({
-          name: 'player', mediaId, episodeId: ep.id,
-          title: `${title} · S${String(ep.seasonNumber).padStart(2, '0')}E${String(ep.episodeNumber).padStart(2, '0')}`,
-          seriesTitle: title,
-          videoQuality: media?.videoQuality ?? undefined, hdr: media?.hdr,
-        });
-      }
-    } else if (e.keyCode === KEY.LEFT) {
-      e.preventDefault();
-      if (focused === 'back') setFocused('play');
-      else if (typeof focused === 'object' && focused.zone === 'tab' && focused.idx > 0) {
-        const newIdx = focused.idx - 1;
-        setActiveSeasonIdx(newIdx);
-        setFocused({ zone: 'tab', idx: newIdx });
-      } else if (typeof focused === 'object' && focused.zone === 'episode' && focused.idx > 0) {
-        setFocused({ zone: 'episode', idx: focused.idx - 1 });
-      }
-    } else if (e.keyCode === KEY.RIGHT) {
-      e.preventDefault();
-      if (focused === 'play') setFocused('back');
-      else if (typeof focused === 'object' && focused.zone === 'tab' && focused.idx + 1 < seasonGroups.length) {
-        const newIdx = focused.idx + 1;
-        setActiveSeasonIdx(newIdx);
-        setFocused({ zone: 'tab', idx: newIdx });
-      } else if (typeof focused === 'object' && focused.zone === 'episode' && focused.idx + 1 < episodes.length) {
-        setFocused({ zone: 'episode', idx: focused.idx + 1 });
-      }
+      return;
     }
-  }, [focused, mediaType, episodes, mediaId, navigate, navFocused, onFocusNav, title, hasTabs, activeSeasonIdx, seasonGroups.length]);
+    if (NAV_KEYS.indexOf(e.keyCode) < 0) return;
+    e.preventDefault();
+
+    // Rangée de boutons (Regarder · Vu · Mes listes · Retour)
+    if (typeof focused === 'string') {
+      const idx = actionButtons.indexOf(focused);
+      if (e.keyCode === KEY.LEFT && idx > 0) setFocused(actionButtons[idx - 1]);
+      else if (e.keyCode === KEY.RIGHT && idx < actionButtons.length - 1) setFocused(actionButtons[idx + 1]);
+      else if (e.keyCode === KEY.UP) onFocusNav();
+      else if (e.keyCode === KEY.DOWN && hasTabs) setFocused({ zone: 'tab', idx: activeSeasonIdx });
+      else if (e.keyCode === KEY.OK) activateButton(focused);
+      return;
+    }
+
+    if (focused.zone === 'tab') {
+      if (e.keyCode === KEY.UP) setFocused('play');
+      else if ((e.keyCode === KEY.DOWN || e.keyCode === KEY.OK) && episodes.length > 0) setFocused({ zone: 'episode', idx: 0 });
+      else if (e.keyCode === KEY.LEFT && focused.idx > 0) {
+        setActiveSeasonIdx(focused.idx - 1);
+        setFocused({ zone: 'tab', idx: focused.idx - 1 });
+      } else if (e.keyCode === KEY.RIGHT && focused.idx + 1 < seasonGroups.length) {
+        setActiveSeasonIdx(focused.idx + 1);
+        setFocused({ zone: 'tab', idx: focused.idx + 1 });
+      }
+      return;
+    }
+
+    // Épisode ou sa pastille « Vu » : ←/→ changent d'épisode en restant sur la même ligne
+    const { zone, idx } = focused;
+    if (e.keyCode === KEY.LEFT && idx > 0) setFocused({ zone, idx: idx - 1 });
+    else if (e.keyCode === KEY.RIGHT && idx + 1 < episodes.length) setFocused({ zone, idx: idx + 1 });
+    else if (zone === 'episode') {
+      if (e.keyCode === KEY.UP) setFocused({ zone: 'tab', idx: activeSeasonIdx });
+      else if (e.keyCode === KEY.DOWN) setFocused({ zone: 'epWatched', idx });
+      else if (e.keyCode === KEY.OK && episodes[idx]) playEpisode(episodes[idx]);
+    } else {
+      if (e.keyCode === KEY.UP) setFocused({ zone: 'episode', idx });
+      else if (e.keyCode === KEY.OK && episodes[idx]) toggleWatched(episodes[idx].id);
+    }
+  }, [focused, mediaType, episodes, mediaId, navigate, navFocused, listsOpen, onFocusNav, title, hasTabs, activeSeasonIdx, seasonGroups.length, movieWatched, watchedState, watchedMutation.isPending]);
 
   // Auto-scroll focused episode / tab into view
   useEffect(() => {
-    if (typeof focused === 'object' && focused.zone === 'episode' && focusedEpisodeRef.current && episodeListRef.current) {
+    if (typeof focused === 'object' && (focused.zone === 'episode' || focused.zone === 'epWatched') && focusedEpisodeRef.current && episodeListRef.current) {
       scrollIntoView(focusedEpisodeRef.current, { block: 'nearest', inline: 'nearest', behavior: 'smooth' });
     }
     if (typeof focused === 'object' && focused.zone === 'tab' && focusedTabRef.current && tabBarRef.current) {
@@ -271,10 +316,7 @@ export default function DetailPage({ mediaId, mediaType, navigate, navFocused, o
             <button
               data-focused={focused === 'play'}
               onFocus={() => setFocused('play')}
-              onClick={() => {
-                if (mediaType === 'movie') navigate({ name: 'player', mediaId, title, videoQuality: media?.videoQuality ?? undefined, hdr: media?.hdr });
-                else if (hasTabs) setFocused({ zone: 'tab', idx: activeSeasonIdx });
-              }}
+              onClick={() => activateButton('play')}
               style={{
                 display: 'flex', alignItems: 'center', gap: '0.31rem',
                 background: focused === 'play' ? '#fff' : 'rgba(255,255,255,0.85)',
@@ -293,23 +335,37 @@ export default function DetailPage({ mediaId, mediaType, navigate, navFocused, o
               {mediaType === 'series' ? 'Choisir un épisode' : (movieProgressPct > 1 ? 'Reprendre' : 'Regarder')}
             </button>
 
+            {/* Vu / non vu (films ; les épisodes ont leur propre pastille) */}
+            {mediaType === 'movie' && (
+              <button
+                data-focused={focused === 'watched'}
+                onFocus={() => setFocused('watched')}
+                onClick={() => activateButton('watched')}
+                style={{
+                  ...secondaryButtonStyle(focused === 'watched'),
+                  color: movieWatched ? 'var(--green-online)' : '#fff',
+                }}
+              >
+                {watchedMutation.isPending ? '…' : movieWatched ? '✓ Vu' : '○ Marquer vu'}
+              </button>
+            )}
+
+            {/* Listes du CinéClub */}
+            <button
+              data-focused={focused === 'lists'}
+              onFocus={() => setFocused('lists')}
+              onClick={() => activateButton('lists')}
+              style={secondaryButtonStyle(focused === 'lists')}
+            >
+              {inAnyList ? '✓ Mes listes' : '+ Mes listes'}
+            </button>
+
             {/* Secondary back button */}
             <button
               data-focused={focused === 'back'}
               onFocus={() => setFocused('back')}
               onClick={() => navigate({ name: 'home' })}
-              style={{
-                display: 'flex', alignItems: 'center', gap: '0.31rem',
-                background: 'rgba(255,255,255,0.08)',
-                border: '1px solid var(--line-strong)',
-                padding: '14px 26px', borderRadius: '4px',
-                color: '#fff',
-                fontSize: '0.44rem', fontWeight: 600, cursor: 'pointer',
-                outline: focused === 'back' ? '2px solid var(--accent)' : 'none',
-                outlineOffset: '5px',
-                boxShadow: focused === 'back' ? '0 0 0 7px rgba(177,58,48,0.12)' : 'none',
-                transition: 'all 0.15s ease',
-              }}
+              style={secondaryButtonStyle(focused === 'back')}
             >
               ← Retour
             </button>
@@ -387,103 +443,135 @@ export default function DetailPage({ mediaId, mediaType, navigate, navFocused, o
               >
                 {episodes.map((ep, idx) => {
                   const isFocused = typeof focused === 'object' && focused.zone === 'episode' && focused.idx === idx;
+                  const isWatchedFocused = typeof focused === 'object' && focused.zone === 'epWatched' && focused.idx === idx;
+                  const epWatched = watchedEpisodeIds.has(ep.id);
                   const epPct = watchProgress.pct(mediaId, ep.id);
                   const epTitle = ep.name || ep.title || '';
                   return (
-                    <div
-                      key={ep.id}
-                      ref={isFocused ? focusedEpisodeRef : undefined}
-                      data-focused={isFocused}
-                      onClick={() => navigate({
-                        name: 'player', mediaId, episodeId: ep.id,
-                        title: `${title} · S${String(ep.seasonNumber).padStart(2, '0')}E${String(ep.episodeNumber).padStart(2, '0')}`,
-                        seriesTitle: title,
-                        videoQuality: media?.videoQuality ?? undefined, hdr: media?.hdr,
-                      })}
-                      style={{
-                        width: '320px', flexShrink: 0,
-                        borderRadius: '6px', overflow: 'hidden', cursor: 'pointer',
-                        background: 'var(--bg-card)',
-                        outline: isFocused ? '2px solid var(--accent)' : '2px solid transparent',
-                        outlineOffset: '5px',
-                        boxShadow: isFocused
-                          ? '0 0 0 7px rgba(177,58,48,0.12), 0 16px 48px rgba(0,0,0,0.7)'
-                          : '0 2px 8px rgba(0,0,0,0.5)',
-                        transition: 'all 0.12s ease',
-                        zIndex: isFocused ? 10 : 1,
-                      }}
-                    >
-                      {/* Thumbnail — 16:9, 320×180 */}
-                      <div style={{ width: '320px', height: '180px', position: 'relative', background: 'linear-gradient(135deg, #1a1a2e, #27272a)' }}>
-                        {ep.stillUrl && (
-                          <img
-                            src={ep.stillUrl}
-                            alt={epTitle}
-                            style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                          />
-                        )}
-                        {/* Episode number badge top-left */}
-                        <div style={{
-                          position: 'absolute', top: '0.4rem', left: '0.4rem',
-                          fontFamily: 'var(--mono)',
-                          fontSize: '0.31rem', fontWeight: 600,
-                          color: 'rgba(255,255,255,0.9)',
-                          background: 'rgba(0,0,0,0.6)',
-                          padding: '2px 6px', borderRadius: '3px',
-                          letterSpacing: '0.06em',
-                        }}>
-                          E{String(ep.episodeNumber).padStart(2, '0')}
+                    <div key={ep.id} ref={isFocused || isWatchedFocused ? focusedEpisodeRef : undefined} style={{ width: '320px', flexShrink: 0 }}>
+                      <div
+                        data-focused={isFocused}
+                        onClick={() => playEpisode(ep)}
+                        style={{
+                          width: '320px',
+                          borderRadius: '6px', overflow: 'hidden', cursor: 'pointer',
+                          background: 'var(--bg-card)',
+                          outline: isFocused ? '2px solid var(--accent)' : '2px solid transparent',
+                          outlineOffset: '5px',
+                          boxShadow: isFocused
+                            ? '0 0 0 7px rgba(177,58,48,0.12), 0 16px 48px rgba(0,0,0,0.7)'
+                            : '0 2px 8px rgba(0,0,0,0.5)',
+                          transition: 'all 0.12s ease',
+                          zIndex: isFocused ? 10 : 1,
+                        }}
+                      >
+                        {/* Thumbnail — 16:9, 320×180 */}
+                        <div style={{ width: '320px', height: '180px', position: 'relative', background: 'linear-gradient(135deg, #1a1a2e, #27272a)' }}>
+                          {ep.stillUrl && (
+                            <img
+                              src={ep.stillUrl}
+                              alt={epTitle}
+                              style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                            />
+                          )}
+                          {/* Episode number badge top-left */}
+                          <div style={{
+                            position: 'absolute', top: '0.4rem', left: '0.4rem',
+                            fontFamily: 'var(--mono)',
+                            fontSize: '0.31rem', fontWeight: 600,
+                            color: 'rgba(255,255,255,0.9)',
+                            background: 'rgba(0,0,0,0.6)',
+                            padding: '2px 6px', borderRadius: '3px',
+                            letterSpacing: '0.06em',
+                          }}>
+                            E{String(ep.episodeNumber).padStart(2, '0')}
+                          </div>
+
+                          {/* Pastille « vu » top-right */}
+                          {epWatched && (
+                            <div style={{
+                              position: 'absolute', top: '0.4rem', right: '0.4rem',
+                              fontFamily: 'var(--mono)',
+                              fontSize: '0.31rem', fontWeight: 600,
+                              color: 'var(--green-online)',
+                              background: 'rgba(0,0,0,0.7)',
+                              padding: '2px 6px', borderRadius: '3px',
+                              letterSpacing: '0.06em',
+                            }}>
+                              ✓ VU
+                            </div>
+                          )}
+
+                          {/* Duration badge bottom-right */}
+                          {ep.runtime && ep.runtime > 0 && (
+                            <div style={{
+                              position: 'absolute', bottom: '0.4rem', right: '0.4rem',
+                              fontFamily: 'var(--mono)',
+                              fontSize: '0.31rem', color: 'rgba(255,255,255,0.7)',
+                              background: 'rgba(0,0,0,0.5)',
+                              padding: '2px 6px', borderRadius: '3px',
+                            }}>
+                              {ep.runtime} min
+                            </div>
+                          )}
+
+                          {/* Progress bar at bottom */}
+                          {epPct > 1 && (
+                            <div style={{
+                              position: 'absolute', bottom: 0, left: 0, right: 0,
+                              height: '4px', background: 'rgba(255,255,255,0.12)',
+                            }}>
+                              <div style={{ height: '100%', width: `${epPct}%`, background: 'var(--accent)' }} />
+                            </div>
+                          )}
                         </div>
 
-                        {/* Duration badge bottom-right */}
-                        {ep.runtime && ep.runtime > 0 && (
-                          <div style={{
-                            position: 'absolute', bottom: '0.4rem', right: '0.4rem',
-                            fontFamily: 'var(--mono)',
-                            fontSize: '0.31rem', color: 'rgba(255,255,255,0.7)',
-                            background: 'rgba(0,0,0,0.5)',
-                            padding: '2px 6px', borderRadius: '3px',
-                          }}>
-                            {ep.runtime} min
-                          </div>
-                        )}
-
-                        {/* Progress bar at bottom */}
-                        {epPct > 1 && (
-                          <div style={{
-                            position: 'absolute', bottom: 0, left: 0, right: 0,
-                            height: '4px', background: 'rgba(255,255,255,0.12)',
-                          }}>
-                            <div style={{ height: '100%', width: `${epPct}%`, background: 'var(--accent)' }} />
-                          </div>
-                        )}
+                        {/* Info below thumbnail */}
+                        <div style={{ padding: '0.4rem 0.5rem 0.5rem' }}>
+                          {epTitle && (
+                            <div style={{
+                              fontFamily: 'var(--serif)',
+                              fontSize: '0.44rem', fontWeight: 400,
+                              color: isFocused ? '#fff' : 'var(--text)',
+                              lineHeight: 1.2, marginBottom: '0.2rem',
+                              display: '-webkit-box', WebkitLineClamp: 1,
+                              WebkitBoxOrient: 'vertical', overflow: 'hidden',
+                            }}>
+                              {epTitle}
+                            </div>
+                          )}
+                          {ep.overview && (
+                            <div style={{
+                              fontFamily: 'var(--mono)',
+                              fontSize: '0.31rem', color: 'var(--text-dim)',
+                              lineHeight: 1.4,
+                              display: '-webkit-box', WebkitLineClamp: 2,
+                              WebkitBoxOrient: 'vertical', overflow: 'hidden',
+                            }}>
+                              {ep.overview}
+                            </div>
+                          )}
+                        </div>
                       </div>
 
-                      {/* Info below thumbnail */}
-                      <div style={{ padding: '0.4rem 0.5rem 0.5rem' }}>
-                        {epTitle && (
-                          <div style={{
-                            fontFamily: 'var(--serif)',
-                            fontSize: '0.44rem', fontWeight: 400,
-                            color: isFocused ? '#fff' : 'var(--text)',
-                            lineHeight: 1.2, marginBottom: '0.2rem',
-                            display: '-webkit-box', WebkitLineClamp: 1,
-                            WebkitBoxOrient: 'vertical', overflow: 'hidden',
-                          }}>
-                            {epTitle}
-                          </div>
-                        )}
-                        {ep.overview && (
-                          <div style={{
-                            fontFamily: 'var(--mono)',
-                            fontSize: '0.31rem', color: 'var(--text-dim)',
-                            lineHeight: 1.4,
-                            display: '-webkit-box', WebkitLineClamp: 2,
-                            WebkitBoxOrient: 'vertical', overflow: 'hidden',
-                          }}>
-                            {ep.overview}
-                          </div>
-                        )}
+                      {/* Bascule vu / non vu (↓ depuis l'épisode) */}
+                      <div
+                        data-focused={isWatchedFocused}
+                        onClick={() => { setFocused({ zone: 'epWatched', idx }); toggleWatched(ep.id); }}
+                        style={{
+                          display: 'inline-block', marginTop: '0.35rem',
+                          padding: '4px 12px', borderRadius: '999px', cursor: 'pointer',
+                          fontFamily: 'var(--mono)', fontSize: '0.31rem', fontWeight: 600, letterSpacing: '0.06em',
+                          color: epWatched ? 'var(--green-online)' : 'var(--text-muted)',
+                          background: isWatchedFocused ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.04)',
+                          border: '1px solid var(--line-strong)',
+                          outline: isWatchedFocused ? '2px solid var(--accent)' : 'none',
+                          outlineOffset: '4px',
+                        }}
+                      >
+                        {watchedMutation.isPending && watchedMutation.variables?.episodeId === ep.id
+                          ? '…'
+                          : epWatched ? '✓ VU' : '○ MARQUER VU'}
                       </div>
                     </div>
                   );
@@ -493,6 +581,8 @@ export default function DetailPage({ mediaId, mediaType, navigate, navFocused, o
           )}
         </div>
       </div>
+
+      {listsOpen && <CollectionPicker mediaId={mediaId} onClose={() => setListsOpen(false)} />}
     </div>
   );
 }

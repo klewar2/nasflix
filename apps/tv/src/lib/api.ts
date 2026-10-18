@@ -1,10 +1,13 @@
 import { tokens } from './tokens';
 import type {
   CineClubResponse,
+  CollectionDetailResponse,
+  CollectionSummary,
   LoginResponse,
   MediaDetailResponse,
   MediaResponse,
   MediaTracks,
+  MediaWatchedResponse,
   NasImageSubtitleStatus,
   NasSubtitleTrack,
   PaginatedResponse,
@@ -113,6 +116,54 @@ export function getRecentMedia(limit = 20) {
 
 export function getMediaById(id: number) {
   return request<MediaDetailResponse>(`/media/${id}`);
+}
+
+// ── Listes (collections) ─────────────────────────────────────────────────
+
+export function getCollections(mediaId?: number) {
+  return request<CollectionSummary[]>(`/collections${mediaId ? `?mediaId=${mediaId}` : ''}`);
+}
+
+export function getCollection(id: number) {
+  return request<CollectionDetailResponse>(`/collections/${id}`);
+}
+
+export function createCollection(name: string, mediaId?: number) {
+  return request<{ id: number; name: string }>('/collections', { method: 'POST', body: JSON.stringify({ name, mediaId }) });
+}
+
+export function renameCollection(id: number, name: string) {
+  return request<{ id: number; name: string }>(`/collections/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) });
+}
+
+export function deleteCollection(id: number) {
+  return request<{ deleted: boolean }>(`/collections/${id}`, { method: 'DELETE' });
+}
+
+export function addToCollection(id: number, mediaId: number) {
+  return request<{ added: boolean }>(`/collections/${id}/media/${mediaId}`, { method: 'PUT' });
+}
+
+export function removeFromCollection(id: number, mediaId: number) {
+  return request<{ removed: boolean }>(`/collections/${id}/media/${mediaId}`, { method: 'DELETE' });
+}
+
+// ── Statut « vu » (propre à l'utilisateur connecté) ──────────────────────
+
+export function getWatchedMediaIds() {
+  return request<{ mediaIds: number[] }>('/watched');
+}
+
+export function getMediaWatched(mediaId: number) {
+  return request<MediaWatchedResponse>(`/watched/media/${mediaId}`);
+}
+
+export function setMediaWatched(mediaId: number, watched: boolean) {
+  return request<{ watched: boolean }>(`/watched/media/${mediaId}`, { method: watched ? 'PUT' : 'DELETE' });
+}
+
+export function setEpisodeWatched(episodeId: number, watched: boolean) {
+  return request<{ watched: boolean }>(`/watched/episodes/${episodeId}`, { method: watched ? 'PUT' : 'DELETE' });
 }
 
 // ── NAS ───────────────────────────────────────────────────────────────────

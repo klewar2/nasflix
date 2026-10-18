@@ -10,6 +10,7 @@ import DetailPage from './pages/DetailPage';
 import PlayerPage from './pages/PlayerPage';
 import SearchPage from './pages/SearchPage';
 import ListPage from './pages/ListPage';
+import CollectionsPage from './pages/CollectionsPage';
 import SettingsPage from './pages/SettingsPage';
 import { tokens } from './lib/tokens';
 import { getMe, getMyCineClubs } from './lib/api';
@@ -23,6 +24,8 @@ export type Screen =
   | { name: 'home' }
   | { name: 'films' }
   | { name: 'series' }
+  | { name: 'collections' }
+  | { name: 'collection'; collectionId: number }
   | { name: 'search' }
   | { name: 'detail'; mediaId: number; mediaType: 'movie' | 'series' }
   | { name: 'player'; mediaId: number; episodeId?: number; title?: string; seriesTitle?: string; videoQuality?: string; hdr?: boolean }
@@ -134,11 +137,13 @@ export default function App() {
     screen.name === 'home' ||
     screen.name === 'films' ||
     screen.name === 'series' ||
+    screen.name === 'collections' ||
+    screen.name === 'collection' ||
     screen.name === 'search' ||
     screen.name === 'detail';
 
   if (screen.name === 'settings') {
-    return <SettingsPage onBack={() => setScreen(prevScreen.name === 'home' || prevScreen.name === 'films' || prevScreen.name === 'series' || prevScreen.name === 'search' ? prevScreen : { name: 'home' })} />;
+    return <SettingsPage onBack={() => setScreen(prevScreen.name === 'home' || prevScreen.name === 'films' || prevScreen.name === 'series' || prevScreen.name === 'collections' || prevScreen.name === 'collection' || prevScreen.name === 'search' ? prevScreen : { name: 'home' })} />;
   }
 
   return (
@@ -147,13 +152,14 @@ export default function App() {
       {isNavScreen && (
         <TVNavbar
           focused={navFocused}
-          currentScreen={screen.name}
+          currentScreen={screen.name === 'collection' ? 'collections' : screen.name}
           cineClubName={cineClub?.name}
           isAdmin={isAdmin}
           onFocusDown={() => setNavFocused(false)}
           onNavigateHome={() => { setNavFocused(false); setScreen({ name: 'home' }); }}
           onNavigateFilms={() => { setNavFocused(false); setScreen({ name: 'films' }); }}
           onNavigateSeries={() => { setNavFocused(false); setScreen({ name: 'series' }); }}
+          onNavigateCollections={() => { setNavFocused(false); setScreen({ name: 'collections' }); }}
           onNavigateSearch={() => { setNavFocused(false); setScreen({ name: 'search' }); }}
           onNavigateSettings={() => { navigate({ name: 'settings' }); }}
           onChangeCineClub={handleChangeCineClub}
@@ -174,7 +180,7 @@ export default function App() {
 
         {screen.name === 'films' && (
           <ListPage
-            kind="movies"
+            source={{ kind: 'movies' }}
             navigate={navigate}
             navFocused={navFocused}
             onFocusNav={() => setNavFocused(true)}
@@ -183,7 +189,25 @@ export default function App() {
 
         {screen.name === 'series' && (
           <ListPage
-            kind="series"
+            source={{ kind: 'series' }}
+            navigate={navigate}
+            navFocused={navFocused}
+            onFocusNav={() => setNavFocused(true)}
+          />
+        )}
+
+        {screen.name === 'collections' && (
+          <CollectionsPage
+            navigate={navigate}
+            navFocused={navFocused}
+            onFocusNav={() => setNavFocused(true)}
+          />
+        )}
+
+        {screen.name === 'collection' && (
+          <ListPage
+            key={screen.collectionId}
+            source={{ kind: 'collection', id: screen.collectionId }}
             navigate={navigate}
             navFocused={navFocused}
             onFocusNav={() => setNavFocused(true)}

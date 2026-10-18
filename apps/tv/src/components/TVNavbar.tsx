@@ -12,15 +12,16 @@ interface Props {
   onNavigateHome: () => void;
   onNavigateFilms: () => void;
   onNavigateSeries: () => void;
+  onNavigateCollections: () => void;
   onNavigateSearch: () => void;
   onNavigateSettings: () => void;
   onChangeCineClub: () => void;
   onLogout: () => void;
 }
 
-type NavItemId = 'home' | 'films' | 'series' | 'search' | 'wol' | 'cineclubs' | 'settings' | 'logout';
+type NavItemId = 'home' | 'films' | 'series' | 'collections' | 'search' | 'wol' | 'cineclubs' | 'settings' | 'logout';
 
-const BASE_ITEMS: NavItemId[] = ['home', 'films', 'series', 'search', 'wol', 'cineclubs', 'settings', 'logout'];
+const BASE_ITEMS: NavItemId[] = ['home', 'films', 'series', 'collections', 'search', 'wol', 'cineclubs', 'settings', 'logout'];
 
 /** Play-variant logo: rounded square with accent fill + play triangle */
 function NasflixLogo() {
@@ -76,6 +77,7 @@ export default function TVNavbar({
   onNavigateHome,
   onNavigateFilms,
   onNavigateSeries,
+  onNavigateCollections,
   onNavigateSearch,
   onNavigateSettings,
   onChangeCineClub,
@@ -115,6 +117,7 @@ export default function TVNavbar({
     if (item === 'home') onNavigateHome();
     else if (item === 'films') onNavigateFilms();
     else if (item === 'series') onNavigateSeries();
+    else if (item === 'collections') onNavigateCollections();
     else if (item === 'search') onNavigateSearch();
     else if (item === 'wol' && !nasOnline) handleWoL();
     else if (item === 'cineclubs') onChangeCineClub();
@@ -147,6 +150,7 @@ export default function TVNavbar({
     { id: 'home', label: 'Accueil' },
     { id: 'films', label: 'Films' },
     { id: 'series', label: 'Séries' },
+    { id: 'collections', label: 'Listes' },
     {
       id: 'search',
       label: 'Rechercher',

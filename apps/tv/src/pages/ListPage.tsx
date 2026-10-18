@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo, memo, forwardRef } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { getMedia } from '../lib/api';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { deleteCollection, getCollection, getMedia, getWatchedMediaIds, renameCollection } from '../lib/api';
+import TextPrompt from '../components/TextPrompt';
 import { KEY, useRemoteKeys } from '../hooks/useRemoteKeys';
 import type { Screen } from '../App';
 import { scrollIntoView } from '../lib/scroll';
@@ -16,10 +17,11 @@ interface GridCardProps {
     videoQuality?: string;
   };
   isFocused: boolean;
+  watched: boolean;
   onSelect: (id: number, type: 'movie' | 'series') => void;
 }
 
-const GridCard = memo(forwardRef<HTMLDivElement, GridCardProps>(function GridCard({ media, isFocused, onSelect }, ref) {
+const GridCard = memo(forwardRef<HTMLDivElement, GridCardProps>(function GridCard({ media, isFocused, watched, onSelect }, ref) {
   return (
     <div
       ref={ref}
@@ -61,6 +63,14 @@ const GridCard = memo(forwardRef<HTMLDivElement, GridCardProps>(function GridCar
             position: 'absolute', top: '0.2rem', right: '0.2rem',
           }}>4K</span>
         )}
+        {watched && (
+          <span style={{
+            position: 'absolute', top: '0.2rem', left: '0.2rem',
+            fontFamily: 'var(--mono)', fontSize: '0.3rem', fontWeight: 600, letterSpacing: '0.06em',
+            color: 'var(--green-online)', background: 'rgba(0,0,0,0.75)',
+            padding: '2px 6px', borderRadius: '3px',
+          }}>✓ VU</span>
+        )}
       </div>
       <div style={{ padding: '0.25rem 0.3rem 0.3rem' }}>
         <div style={{
@@ -87,14 +97,19 @@ const GridCard = memo(forwardRef<HTMLDivElement, GridCardProps>(function GridCar
   );
 }));
 
+const ACTIONS = ['rename', 'delete'] as const;
+
 const ALPHABET = ['#', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'];
 const COLS = 6;
 
 type SortMode = 'recent' | 'alpha' | 'rating' | 'year';
-type Zone = 'az' | 'sort' | 'genre' | 'grid';
+type Zone = 'az' | 'sort' | 'actions' | 'genre' | 'grid';
+
+/** Films, séries, ou contenu d'une liste (collection) du CinéClub. */
+export type ListSource = { kind: 'movies' } | { kind: 'series' } | { kind: 'collection'; id: number };
 
 interface Props {
-  kind: 'movies' | 'series';
+  source: ListSource;
   navigate: (s: Screen) => void;
   navFocused: boolean;
   onFocusNav: () => void;
@@ -110,25 +125,34 @@ function normalizeMedia(m: any) {
     releaseYear: (m.releaseYear || (m.releaseDate ? new Date(m.releaseDate).getFullYear() : undefined)) as number | undefined,
     voteAverage: m.voteAverage as number | undefined,
     videoQuality: m.videoQuality as string | undefined,
-    genres: (m.genres as Array<{ name: string }> | undefined)?.map((g) => g.name) ?? [],
+    // L'API renvoie la relation MediaGenre ({ genre: { name } })
+    genres: ((m.genres as Array<{ name?: string; genre?: { name: string } }> | undefined) ?? [])
+      .map((g) => g.genre?.name ?? g.name)
+      .filter((n): n is string => !!n),
   };
 }
 
 const SORT_OPTIONS: { id: SortMode; label: string }[] = [
-  { id: 'recent', label: 'Récents' },
+  { id: 'recent', label: 'Récents' },  // ordre d'ajout pour une liste
   { id: 'alpha', label: 'A → Z' },
   { id: 'rating', label: '★ Note' },
   { id: 'year', label: 'Année' },
 ];
 
 
-export default function ListPage({ kind, navigate, navFocused, onFocusNav }: Props) {
+export default function ListPage({ source, navigate, navFocused, onFocusNav }: Props) {
+  const { kind } = source;
+  const collectionId = source.kind === 'collection' ? source.id : null;
+  const queryClient = useQueryClient();
   const [sort, setSort] = useState<SortMode>('recent');
   const [selectedGenre, setSelectedGenre] = useState<string>('Tous');
   const [focusedGenreIdx, setFocusedGenreIdx] = useState(0);
   const [focusedLetter, setFocusedLetter] = useState<string>('A');
   const [focusedIdx, setFocusedIdx] = useState(0);
   const [zone, setZone] = useState<Zone>('grid');
+  const [focusedAction, setFocusedAction] = useState(0);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const gridRef = useRef<HTMLDivElement>(null);
   const focusedCardRef = useRef<HTMLDivElement>(null);
   const focusedLetterRef = useRef<HTMLDivElement>(null);
@@ -138,15 +162,73 @@ export default function ListPage({ kind, navigate, navFocused, onFocusNav }: Pro
     navigate({ name: 'detail', mediaId, mediaType });
   }, [navigate]);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading: mediaLoading } = useQuery({
     queryKey: ['media', kind, 'all'],
     queryFn: () => getMedia({ type: kind === 'movies' ? 'movie' : 'series', limit: 300 }),
     staleTime: 5 * 60 * 1000,
+    enabled: collectionId === null,
   });
+
+  const { data: collection, isLoading: collectionLoading } = useQuery({
+    queryKey: ['collection', collectionId],
+    queryFn: () => getCollection(collectionId as number),
+    enabled: collectionId !== null,
+  });
+
+  const { data: watchedData } = useQuery({
+    queryKey: ['watched', 'ids'],
+    queryFn: getWatchedMediaIds,
+    staleTime: 60_000,
+  });
+  const watchedIds = useMemo(() => new Set(watchedData?.mediaIds ?? []), [watchedData]);
+
+  const isLoading = collectionId !== null ? collectionLoading : mediaLoading;
+  const total = collectionId !== null ? collection?.itemCount : data?.total;
+  const pageTitle = kind === 'movies' ? 'Films' : kind === 'series' ? 'Séries' : (collection?.name ?? '…');
 
   // Mémoïsation : sans ça, le `.map(normalizeMedia)` crée de nouvelles refs à chaque
   // render et casse le memo() de GridCard (re-render des 300 cartes au moindre changement de focus).
-  const rawItems = useMemo(() => (data?.data || []).map(normalizeMedia), [data]);
+  const rawItems = useMemo(
+    () => ((collectionId !== null ? collection?.items : data?.data) || []).map(normalizeMedia),
+    [collectionId, collection, data],
+  );
+
+  const backTarget: Screen = collectionId !== null ? { name: 'collections' } : { name: 'home' };
+
+  const invalidateCollections = () => {
+    queryClient.invalidateQueries({ queryKey: ['collections'] });
+    queryClient.invalidateQueries({ queryKey: ['collection', collectionId] });
+  };
+
+  const renameMutation = useMutation({
+    mutationFn: (name: string) => renameCollection(collectionId as number, name),
+    onSuccess: () => { setRenaming(false); invalidateCollections(); },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: () => deleteCollection(collectionId as number),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['collections'] });
+      queryClient.removeQueries({ queryKey: ['collection', collectionId] });
+      navigate({ name: 'collections' });
+    },
+  });
+
+  const runAction = (action: typeof ACTIONS[number]) => {
+    if (action === 'rename') {
+      renameMutation.reset();
+      setRenaming(true);
+    } else if (!confirmDelete) {
+      setConfirmDelete(true);
+    } else if (!deleteMutation.isPending) {
+      deleteMutation.mutate();
+    }
+  };
+
+  // La confirmation de suppression ne survit pas à un déplacement du focus
+  useEffect(() => {
+    if (zone !== 'actions' || focusedAction !== 1) setConfirmDelete(false);
+  }, [zone, focusedAction]);
 
   const genreList = useMemo(
     () => ['Tous', ...Array.from(new Set(rawItems.flatMap((m) => m.genres))).sort((a, b) => a.localeCompare(b, 'fr'))],
@@ -187,21 +269,21 @@ export default function ListPage({ kind, navigate, navFocused, onFocusNav }: Pro
     }
   }, [focusedIdx, zone, focusedLetter]);
 
-  // Reset focus when kind changes
+  // Reset focus when source changes
   useEffect(() => {
     setFocusedIdx(0);
     setZone('grid');
     setSort('recent');
     setSelectedGenre('Tous');
     setFocusedGenreIdx(0);
-  }, [kind]);
+  }, [kind, collectionId]);
 
   useRemoteKeys((e) => {
-    if (navFocused) return;
+    if (navFocused || renaming) return;
 
     if (e.keyCode === KEY.BACK) {
       e.preventDefault();
-      navigate({ name: 'home' });
+      navigate(backTarget);
       return;
     }
 
@@ -229,11 +311,30 @@ export default function ListPage({ kind, navigate, navFocused, onFocusNav }: Pro
         else setZone('az');
       } else if (e.keyCode === KEY.RIGHT) {
         if (idx < SORT_OPTIONS.length - 1) setSort(SORT_OPTIONS[idx + 1].id);
+        else if (collectionId !== null) { setZone('actions'); setFocusedAction(0); }
       } else if (e.keyCode === KEY.UP) {
         onFocusNav();
       } else if (e.keyCode === KEY.DOWN) {
         setZone('genre');
         setFocusedGenreIdx(genreList.indexOf(selectedGenre));
+      }
+      return;
+    }
+
+    if (zone === 'actions') {
+      e.preventDefault();
+      if (e.keyCode === KEY.LEFT) {
+        if (focusedAction > 0) setFocusedAction(focusedAction - 1);
+        else setZone('sort');
+      } else if (e.keyCode === KEY.RIGHT) {
+        if (focusedAction < ACTIONS.length - 1) setFocusedAction(focusedAction + 1);
+      } else if (e.keyCode === KEY.UP) {
+        onFocusNav();
+      } else if (e.keyCode === KEY.DOWN) {
+        setZone('genre');
+        setFocusedGenreIdx(genreList.indexOf(selectedGenre));
+      } else if (e.keyCode === KEY.OK) {
+        runAction(ACTIONS[focusedAction]);
       }
       return;
     }
@@ -276,7 +377,7 @@ export default function ListPage({ kind, navigate, navFocused, onFocusNav }: Pro
       const media = sortedItems[focusedIdx];
       if (media) navigate({ name: 'detail', mediaId: media.id, mediaType: media.type });
     }
-  }, [zone, focusedLetter, focusedIdx, focusedGenreIdx, sort, selectedGenre, genreList, sortedItems, navigate, navFocused, onFocusNav]);
+  }, [zone, focusedLetter, focusedIdx, focusedGenreIdx, focusedAction, confirmDelete, renaming, sort, selectedGenre, genreList, sortedItems, navigate, navFocused, onFocusNav, collectionId]);
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
@@ -295,15 +396,15 @@ export default function ListPage({ kind, navigate, navFocused, onFocusNav }: Pro
             fontSize: '1.75rem', fontWeight: 400,
             lineHeight: 1, color: '#fff',
           }}>
-            {kind === 'movies' ? 'Films' : 'Séries'}
+            {pageTitle}
           </h1>
-          {data?.total !== undefined && (
+          {total !== undefined && (
             <div style={{
               fontFamily: 'var(--mono)',
               fontSize: '0.4rem', color: 'var(--text-muted)',
               letterSpacing: '0.1em', marginTop: '0.1rem',
             }}>
-              {data.total} TITRES
+              {total} TITRES
             </div>
           )}
         </div>
@@ -337,11 +438,42 @@ export default function ListPage({ kind, navigate, navFocused, onFocusNav }: Pro
                   transition: 'all 0.12s ease',
                 }}
               >
-                {opt.label}
+                {collectionId !== null && opt.id === 'recent' ? 'Ajout' : opt.label}
               </button>
             );
           })}
         </div>
+
+        {/* Actions sur la liste (renommer / supprimer) */}
+        {collectionId !== null && (
+          <div style={{ display: 'flex', alignItems: 'center' }}>
+            {ACTIONS.map((action, i) => {
+              const isFocused = zone === 'actions' && focusedAction === i;
+              const label = action === 'rename'
+                ? 'Renommer'
+                : deleteMutation.isPending ? 'Suppression…' : confirmDelete ? 'Confirmer la suppression ?' : 'Supprimer';
+              return (
+                <button
+                  key={action}
+                  data-focused={isFocused}
+                  onClick={() => { setZone('actions'); setFocusedAction(i); runAction(action); }}
+                  style={{
+                    marginLeft: i > 0 ? '0.3rem' : 0,
+                    padding: '6px 14px', borderRadius: '3px',
+                    background: isFocused ? (action === 'delete' && confirmDelete ? 'var(--accent)' : 'rgba(255,255,255,0.12)') : 'transparent',
+                    border: '1px solid var(--line-strong)',
+                    color: isFocused ? '#fff' : 'var(--text-muted)',
+                    fontSize: '0.38rem', fontWeight: 500, cursor: 'pointer',
+                    outline: isFocused ? '2px solid var(--accent)' : 'none',
+                    outlineOffset: '5px',
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Genre filter chips */}
         <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap', alignItems: 'center' }}>
@@ -423,7 +555,9 @@ export default function ListPage({ kind, navigate, navFocused, onFocusNav }: Pro
             </div>
           ) : sortedItems.length === 0 ? (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '60%', color: 'var(--text-dim)', fontSize: '0.5rem' }}>
-              Aucun contenu disponible
+              {collectionId !== null && rawItems.length === 0
+                ? 'Liste vide — ajoutez des titres depuis leur fiche (« Mes listes »)'
+                : 'Aucun contenu disponible'}
             </div>
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: `repeat(${COLS}, 1fr)`, gap: '16px' }}>
@@ -435,6 +569,7 @@ export default function ListPage({ kind, navigate, navFocused, onFocusNav }: Pro
                     ref={isFocused ? focusedCardRef : null}
                     media={media}
                     isFocused={isFocused}
+                    watched={watchedIds.has(media.id)}
                     onSelect={handleCardSelect}
                   />
                 );
@@ -443,6 +578,17 @@ export default function ListPage({ kind, navigate, navFocused, onFocusNav }: Pro
           )}
         </div>
       </div>
+
+      {renaming && collection && (
+        <TextPrompt
+          label="Renommer la liste"
+          initialValue={collection.name}
+          pending={renameMutation.isPending}
+          error={renameMutation.error?.message ?? null}
+          onSubmit={(name) => { if (name === collection.name) setRenaming(false); else renameMutation.mutate(name); }}
+          onCancel={() => setRenaming(false)}
+        />
+      )}
     </div>
   );
 }

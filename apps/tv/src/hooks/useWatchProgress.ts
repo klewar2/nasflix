@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
-import { watchProgress } from '../lib/progress';
+import { useQueryClient } from '@tanstack/react-query';
+import { isWatchedPosition, watchProgress } from '../lib/progress';
+import { setEpisodeWatched, setMediaWatched } from '../lib/api';
 import type { WatchProgress } from '../lib/progress';
 
 interface Params {
@@ -52,6 +54,25 @@ export function useWatchProgress({ videoRef, mediaId, episodeId, durationSeconds
     }, 15_000);
     return () => clearInterval(timer);
   }, [videoRef]);
+
+  // Marque le film / l'épisode comme vu (côté API, par utilisateur) à 5 min de la fin — une seule fois
+  const queryClient = useQueryClient();
+  const markedRef = useRef(false);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const onTime = () => {
+      if (markedRef.current) return;
+      const { mediaId: mId, episodeId: eId, durationSeconds: dur } = autoSaveRef.current;
+      if (!isWatchedPosition(video.currentTime, video.duration || dur || 0)) return;
+      markedRef.current = true;
+      (eId ? setEpisodeWatched(eId, true) : setMediaWatched(mId, true))
+        .then(() => queryClient.invalidateQueries({ queryKey: ['watched'] }))
+        .catch(() => { markedRef.current = false; });
+    };
+    video.addEventListener('timeupdate', onTime);
+    return () => video.removeEventListener('timeupdate', onTime);
+  }, [videoRef, queryClient]);
 
   // Save on unmount
   const unmountRef = useRef({ mediaId, episodeId, durationSeconds });
