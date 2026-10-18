@@ -4,10 +4,13 @@ import { api, resolveApiUrl } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ArrowLeft, Copy, Download, ExternalLink, HardDrive, Loader2, Pencil, Trash2, Upload, WifiOff } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Circle, Copy, Download, ExternalLink, HardDrive, Loader2, Pencil, Trash2, Upload, WifiOff } from 'lucide-react';
 import { useState } from 'react';
 import { NasBadge } from '@/components/badges/NasBadge';
 import { JellyfinBadge } from '@/components/badges/JellyfinBadge';
+import { AddToCollectionMenu } from '@/components/media/AddToCollectionMenu';
+import { useMediaWatched } from '@/hooks/use-watched';
+import { cn } from '@/lib/utils';
 import type { EpisodeResponse, MediaDetailResponse } from '@nasflix/shared';
 
 type SeasonsSectionProps = {
@@ -20,12 +23,15 @@ type SeasonsSectionProps = {
   handleDownload: (fetchUrl: () => Promise<{ url: string }>, filename: string, key: string) => void;
   onDeleteEpisode: (episodeId: number) => void;
   deletingEpisodeId: number | null;
+  watchedEpisodeIds: Set<number>;
+  onToggleEpisodeWatched: (episodeId: number, watched: boolean) => void;
+  togglingEpisodeId: number | null;
 };
 
 const isEpOnNas = (ep: EpisodeResponse) => !!ep.nasPath && !ep.nasDeletedAt;
 const isEpAvailable = (ep: EpisodeResponse) => isEpOnNas(ep) || !!ep.jellyfinItemId;
 
-function SeasonsSection({ media, mediaTitle, isMember, isAdmin, nasOnline, loadingId, handleDownload, onDeleteEpisode, deletingEpisodeId }: SeasonsSectionProps) {
+function SeasonsSection({ media, mediaTitle, isMember, isAdmin, nasOnline, loadingId, handleDownload, onDeleteEpisode, deletingEpisodeId, watchedEpisodeIds, onToggleEpisodeWatched, togglingEpisodeId }: SeasonsSectionProps) {
   // Sort seasons descending, keep only seasons that have at least one available episode
   const sortedSeasons = [...(media.seasons ?? [])]
     .sort((a, b) => b.seasonNumber - a.seasonNumber)
@@ -94,6 +100,7 @@ function SeasonsSection({ media, mediaTitle, isMember, isAdmin, nasOnline, loadi
                 const epOnNas = isEpOnNas(ep);
                 const epOnJellyfin = !!ep.jellyfinItemId;
                 const usesSeedbox = !epOnNas && epOnJellyfin;
+                const epWatched = watchedEpisodeIds.has(ep.id);
                 return (
                   <div
                     key={ep.id}
@@ -102,7 +109,7 @@ function SeasonsSection({ media, mediaTitle, isMember, isAdmin, nasOnline, loadi
                     <div className="flex items-center gap-2 min-w-0">
                       <HardDrive className={`w-3.5 h-3.5 flex-shrink-0 ${usesSeedbox ? 'text-blue-400' : 'text-emerald-400'}`} aria-label={usesSeedbox ? 'Disponible sur Jellyfin' : 'Disponible sur le NAS'} />
                       <span className="text-zinc-500 flex-shrink-0">E{String(ep.episodeNumber).padStart(2, '0')}</span>
-                      <span className="truncate text-white">{ep.name || `Épisode ${ep.episodeNumber}`}</span>
+                      <span className={cn('truncate', epWatched ? 'text-zinc-500' : 'text-white')}>{ep.name || `Épisode ${ep.episodeNumber}`}</span>
                     </div>
                     <div className="flex items-center gap-2 flex-shrink-0 ml-3">
                       {ep.runtime && <span className="text-zinc-500 text-xs">{ep.runtime} min</span>}
@@ -110,6 +117,21 @@ function SeasonsSection({ media, mediaTitle, isMember, isAdmin, nasOnline, loadi
                         <span className="text-[10px] text-zinc-600 truncate max-w-32 hidden lg:block" title={ep.nasFilename}>
                           {ep.nasFilename}
                         </span>
+                      )}
+                      {isMember && (
+                        <button
+                          disabled={togglingEpisodeId === ep.id}
+                          onClick={() => onToggleEpisodeWatched(ep.id, !epWatched)}
+                          className={cn(
+                            'p-1.5 rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 cursor-pointer transition-colors border border-zinc-700',
+                            epWatched ? 'text-emerald-400' : 'text-zinc-400 hover:text-white',
+                          )}
+                          title={epWatched ? 'Vu — cliquer pour marquer comme non vu' : 'Marquer comme vu'}
+                        >
+                          {togglingEpisodeId === ep.id
+                            ? <Loader2 className="w-3 h-3 animate-spin" />
+                            : epWatched ? <CheckCircle2 className="w-3 h-3" /> : <Circle className="w-3 h-3" />}
+                        </button>
                       )}
                       {isMember && (epOnNas || epOnJellyfin) && (
                         <button
@@ -159,6 +181,8 @@ export default function MediaDetailPage() {
     queryFn: () => api.getMediaById(Number(id)),
     enabled: !!id,
   });
+
+  const { watched, episodeIds: watchedEpisodeIds, toggleMedia, toggleEpisode } = useMediaWatched(Number(id));
 
   const deleteEpisodeMutation = useMutation({
     mutationFn: (episodeId: number) => api.deleteEpisode(Number(id), episodeId),
@@ -300,33 +324,56 @@ export default function MediaDetailPage() {
                 </p>
               )}
 
-              {/* Download button — Movies only (series handled per-episode) */}
-              {(() => {
-                if (!isMember || media.type !== 'MOVIE') return null;
-                const movieOnNas = media.sourceType === 'NAS' && !!media.nasPath && !media.nasDeletedAt;
-                const movieOnJellyfin = !!media.jellyfinItemId;
-                if (!movieOnNas && !movieOnJellyfin) return null;
-                return (
-                  <div className="flex items-center gap-3 mb-4 flex-wrap">
-                    {/* Offline indicator */}
-                    {!nasOnline && movieOnNas && (
-                      <span className="flex items-center gap-1.5 text-xs text-zinc-500">
-                        <WifiOff className="w-3.5 h-3.5" />
-                        NAS hors ligne
-                      </span>
-                    )}
+              {isMember && (
+                <div className="flex items-center gap-3 mb-4 flex-wrap">
+                  {/* Download button — Movies only (series handled per-episode) */}
+                  {(() => {
+                    if (media.type !== 'MOVIE') return null;
+                    const movieOnNas = media.sourceType === 'NAS' && !!media.nasPath && !media.nasDeletedAt;
+                    const movieOnJellyfin = !!media.jellyfinItemId;
+                    if (!movieOnNas && !movieOnJellyfin) return null;
+                    return (
+                      <>
+                        {/* Offline indicator */}
+                        {!nasOnline && movieOnNas && (
+                          <span className="flex items-center gap-1.5 text-xs text-zinc-500">
+                            <WifiOff className="w-3.5 h-3.5" />
+                            NAS hors ligne
+                          </span>
+                        )}
 
+                        <button
+                          disabled={(movieOnNas && !nasOnline) || loadingId === `dl-${id}`}
+                          onClick={() => handleDownload(() => api.getDownloadUrl(Number(id)), media.nasFilename || mediaTitle, `dl-${id}`)}
+                          className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer text-white text-sm transition-colors border border-zinc-700"
+                        >
+                          {loadingId === `dl-${id}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                          Télécharger
+                        </button>
+                      </>
+                    );
+                  })()}
+
+                  {media.type === 'MOVIE' && (
                     <button
-                      disabled={(movieOnNas && !nasOnline) || loadingId === `dl-${id}`}
-                      onClick={() => handleDownload(() => api.getDownloadUrl(Number(id)), media.nasFilename || mediaTitle, `dl-${id}`)}
-                      className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer text-white text-sm transition-colors border border-zinc-700"
+                      disabled={toggleMedia.isPending}
+                      onClick={() => toggleMedia.mutate(!watched)}
+                      className={cn(
+                        'flex items-center gap-2 px-4 py-2.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 cursor-pointer text-sm transition-colors border',
+                        watched ? 'border-emerald-500/50 text-emerald-300' : 'border-zinc-700 text-white',
+                      )}
+                      title={watched ? 'Marquer comme non vu' : 'Marquer comme vu'}
                     >
-                      {loadingId === `dl-${id}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-                      Télécharger
+                      {toggleMedia.isPending
+                        ? <Loader2 className="w-4 h-4 animate-spin" />
+                        : watched ? <CheckCircle2 className="w-4 h-4" /> : <Circle className="w-4 h-4" />}
+                      {watched ? 'Vu' : 'Marquer comme vu'}
                     </button>
-                  </div>
-                );
-              })()}
+                  )}
+
+                  <AddToCollectionMenu mediaId={media.id} />
+                </div>
+              )}
 
               {/* Bloc Sources : badges NAS / Jellyfin + chemins + actions super admin */}
               <SourcesBlock media={media} onAction={() => { /* refetch handled by parent useQuery on focus */ }} />
@@ -395,6 +442,9 @@ export default function MediaDetailPage() {
               handleDownload={handleDownload}
               onDeleteEpisode={handleDeleteEpisode}
               deletingEpisodeId={deleteEpisodeMutation.isPending ? (deleteEpisodeMutation.variables ?? null) : null}
+              watchedEpisodeIds={watchedEpisodeIds}
+              onToggleEpisodeWatched={(episodeId, w) => toggleEpisode.mutate({ episodeId, watched: w })}
+              togglingEpisodeId={toggleEpisode.isPending ? (toggleEpisode.variables?.episodeId ?? null) : null}
             />
           )}
         </div>

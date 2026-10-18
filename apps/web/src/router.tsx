@@ -7,6 +7,8 @@ import MediaDetailPage from './pages/MediaDetailPage';
 import RecommendationDetailPage from './pages/RecommendationDetailPage';
 import RecommendationsPage from './pages/RecommendationsPage';
 import SearchPage from './pages/SearchPage';
+import CollectionsPage from './pages/CollectionsPage';
+import CollectionDetailPage from './pages/CollectionDetailPage';
 import LoginPage from './pages/LoginPage';
 import CineClubSelectorPage from './pages/CineClubSelectorPage';
 import DashboardPage from './pages/backoffice/DashboardPage';
@@ -34,6 +36,8 @@ export const router = createBrowserRouter([
           { index: true, element: <HomePage /> },
           { path: 'films', element: <FilmsPage /> },
           { path: 'series', element: <SeriesPage /> },
+          { path: 'listes', element: <CollectionsPage /> },
+          { path: 'listes/:id', element: <CollectionDetailPage /> },
           { path: 'recos', element: <RecommendationsPage /> },
           { path: 'media/:id', element: <MediaDetailPage /> },
           { path: 'recommendation/:id', element: <RecommendationDetailPage /> },

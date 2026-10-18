@@ -3,6 +3,8 @@ import { cn } from '@/lib/utils';
 import type { MediaResponse } from '@nasflix/shared';
 import { NasBadge } from '@/components/badges/NasBadge';
 import { JellyfinBadge } from '@/components/badges/JellyfinBadge';
+import { CheckCircle2 } from 'lucide-react';
+import { useWatchedMediaIds } from '@/hooks/use-watched';
 
 interface MediaCardProps {
   media: MediaResponse;
@@ -13,6 +15,7 @@ export function MediaCard({ media, className }: MediaCardProps) {
   const onNas = media.sourceType === 'NAS' && !media.nasDeletedAt;
   const onJellyfin = !!media.jellyfinItemId;
   const showBadges = onNas || onJellyfin || media.nasDeletedAt;
+  const watched = useWatchedMediaIds().has(media.id);
 
   return (
     <Link
@@ -41,6 +44,12 @@ export function MediaCard({ media, className }: MediaCardProps) {
           {onNas && <NasBadge nasPath={media.nasPath} />}
           {media.nasDeletedAt && !onNas && <NasBadge nasPath={media.nasPath} deleted />}
           {onJellyfin && <JellyfinBadge jellyfinItemId={media.jellyfinItemId} />}
+        </div>
+      )}
+      {watched && (
+        <div className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded-full bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-400" title="Vu">
+          <CheckCircle2 className="w-3 h-3" />
+          Vu
         </div>
       )}
       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 transition-opacity group-hover:opacity-100">

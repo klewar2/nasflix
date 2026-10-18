@@ -1,4 +1,4 @@
-import type { PaginatedResponse, AuthTokens, GenreResponse, HealthResponse, JobKind, JobResponse, JobSource, JobStatus, LoginResponse, MediaDetailResponse, MediaResponse, MediaType, RadarrLibraryItem, SonarrLibraryItem, StreamUrlResponse, SyncLogResponse, SyncStatus, UserResponse, CineClubResponse, CineClubMemberResponse, RecommendationResponse, RecommendationType, FeedbackVote, NasStatusResponse } from '@nasflix/shared';
+import type { PaginatedResponse, AuthTokens, GenreResponse, HealthResponse, JobKind, JobResponse, JobSource, JobStatus, LoginResponse, MediaDetailResponse, MediaResponse, MediaType, RadarrLibraryItem, SonarrLibraryItem, StreamUrlResponse, SyncLogResponse, SyncStatus, UserResponse, CineClubResponse, CineClubMemberResponse, RecommendationResponse, RecommendationType, FeedbackVote, NasStatusResponse, CollectionSummary, CollectionDetailResponse, MediaWatchedResponse } from '@nasflix/shared';
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
@@ -181,6 +181,52 @@ class ApiClient {
 
   getMediaByQuality(quality: 'UHD' | 'HDR' | 'FHD', limit = 20) {
     return this.fetch<MediaResponse[]>(`/media/quality/${quality}?limit=${limit}`);
+  }
+
+  // Listes (collections)
+  getCollections(mediaId?: number) {
+    return this.fetch<CollectionSummary[]>(`/collections${mediaId ? `?mediaId=${mediaId}` : ''}`);
+  }
+
+  getCollection(id: number) {
+    return this.fetch<CollectionDetailResponse>(`/collections/${id}`);
+  }
+
+  createCollection(name: string, mediaId?: number) {
+    return this.fetch<{ id: number; name: string }>('/collections', { method: 'POST', body: JSON.stringify({ name, mediaId }) });
+  }
+
+  renameCollection(id: number, name: string) {
+    return this.fetch<{ id: number; name: string }>(`/collections/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) });
+  }
+
+  deleteCollection(id: number) {
+    return this.fetch<{ deleted: boolean }>(`/collections/${id}`, { method: 'DELETE' });
+  }
+
+  addToCollection(id: number, mediaId: number) {
+    return this.fetch<{ added: boolean }>(`/collections/${id}/media/${mediaId}`, { method: 'PUT' });
+  }
+
+  removeFromCollection(id: number, mediaId: number) {
+    return this.fetch<{ removed: boolean }>(`/collections/${id}/media/${mediaId}`, { method: 'DELETE' });
+  }
+
+  // Statut « vu » (propre à l'utilisateur connecté)
+  getWatchedMediaIds() {
+    return this.fetch<{ mediaIds: number[] }>('/watched');
+  }
+
+  getMediaWatched(mediaId: number) {
+    return this.fetch<MediaWatchedResponse>(`/watched/media/${mediaId}`);
+  }
+
+  setMediaWatched(mediaId: number, watched: boolean) {
+    return this.fetch<{ watched: boolean }>(`/watched/media/${mediaId}`, { method: watched ? 'PUT' : 'DELETE' });
+  }
+
+  setEpisodeWatched(episodeId: number, watched: boolean) {
+    return this.fetch<{ watched: boolean }>(`/watched/episodes/${episodeId}`, { method: watched ? 'PUT' : 'DELETE' });
   }
 
   getAdminMedia(params?: { type?: MediaType; status?: SyncStatus; title?: string; videoQuality?: string; dolbyAtmos?: string; dolbyVision?: string; hdr?: string; sortBy?: string; sortOrder?: string; page?: number; limit?: number }) {
