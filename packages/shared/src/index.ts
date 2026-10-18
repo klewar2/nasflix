@@ -6,3 +6,5 @@ export * from './types/jobs';
 export * from './types/library';
 export * from './types/recommendations';
 export * from './constants/genres';
+export * from './types/collections';
+export * from './types/watched';

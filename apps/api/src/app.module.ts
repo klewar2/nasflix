@@ -14,6 +14,8 @@ import { UsersModule } from './users/users.module';
 import { JobsModule } from './jobs/jobs.module';
 import { MailModule } from './mail/mail.module';
 import { RecommendationsModule } from './recommendations/recommendations.module';
+import { CollectionsModule } from './collections/collections.module';
+import { WatchedModule } from './watched/watched.module';
 
 @Module({
   imports: [
@@ -45,6 +47,8 @@ import { RecommendationsModule } from './recommendations/recommendations.module'
     MailModule,
     JobsModule,
     RecommendationsModule,
+    CollectionsModule,
+    WatchedModule,
   ],
 })
 export class AppModule {}

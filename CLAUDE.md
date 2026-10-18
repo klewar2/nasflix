@@ -47,7 +47,7 @@ pnpm workspaces + Turborepo.
 
 ## Backend architecture (apps/api/src)
 
-NestJS modules, one directory each: `auth`, `users`, `cineclubs`, `media`, `metadata` (TMDB client), `nas` (direct video URLs, File Station, Wake-on-LAN, Jellyfin, Freebox), `sync` (NAS scan + reconciliation), `jobs` (download/deletion pipeline), `recommendations` (AI recos via Anthropic SDK), `mail` (Gmail via nodemailer), `health`, `common` (Prisma module, filename parser).
+NestJS modules, one directory each: `auth`, `users`, `cineclubs`, `media`, `metadata` (TMDB client), `nas` (direct video URLs, File Station, Wake-on-LAN, Jellyfin, Freebox), `sync` (NAS scan + reconciliation), `jobs` (download/deletion pipeline), `recommendations` (AI recos via Anthropic SDK), `collections` (named lists of media shared by the club's members), `watched` (per-user « vu » status for movies/episodes — set by the TV player at ≤ 5 min from the end, or manually), `mail` (Gmail via nodemailer), `health`, `common` (Prisma module, filename parser).
 
 **Auth**: JWT access + refresh (Passport). The JWT payload carries `sub` (user id) and `cineClubId` — most endpoints resolve tenant scope from the token. Guards/decorators in `auth/guards`: `@Public()` skips auth, `@Roles()` + RolesGuard checks CineClub membership role (ADMIN/VIEWER), SuperAdminGuard checks `User.isSuperAdmin` (cross-club administration, user management).
 
