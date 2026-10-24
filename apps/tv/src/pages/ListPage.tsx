@@ -28,7 +28,7 @@ const GridCard = memo(forwardRef<HTMLDivElement, GridCardProps>(function GridCar
       data-focused={isFocused}
       onClick={() => onSelect(media.id, media.type)}
       style={{
-        borderRadius: '5px', overflow: 'hidden', cursor: 'pointer',
+        position: 'relative', borderRadius: '5px', overflow: 'hidden', cursor: 'pointer',
         outline: isFocused ? '2px solid var(--accent)' : '2px solid transparent',
         outlineOffset: '5px',
         boxShadow: isFocused
@@ -39,16 +39,18 @@ const GridCard = memo(forwardRef<HTMLDivElement, GridCardProps>(function GridCar
         zIndex: isFocused ? 10 : 1,
       }}
     >
-      <div style={{ aspectRatio: '2/3', position: 'relative' }}>
+      {/* Ratio 2:3 par padding-bottom (pas d'aspect-ratio sur Chromium 53) */}
+      <div style={{ paddingBottom: '150%', position: 'relative' }}>
         {media.posterUrl ? (
           <img
             src={media.posterUrl}
             alt={media.title}
-            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+            style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
             loading="lazy"
           />
         ) : (
           <div style={{
+            position: 'absolute', top: 0, left: 0,
             width: '100%', height: '100%', display: 'flex',
             alignItems: 'center', justifyContent: 'center',
             background: 'linear-gradient(135deg, #27272a, #18181b)',
@@ -383,14 +385,14 @@ export default function ListPage({ source, navigate, navFocused, onFocusNav }: P
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       {/* ── Header bar ── */}
       <div style={{
-        display: 'flex', alignItems: 'center', gap: '1rem',
+        display: 'flex', alignItems: 'center',
         padding: '0.6rem 1.2rem 0.6rem 0.6rem',
         background: 'rgba(0,0,0,0.4)',
         borderBottom: '1px solid var(--line)',
         flexShrink: 0,
       }}>
-        {/* Title + count (A-Z rail width offset) */}
-        <div style={{ width: '88px', flexShrink: 0, paddingLeft: '0.6rem' }}>
+        {/* Title + count (au moins la largeur du rail A-Z ; un titre plus large repousse le tri au lieu de passer dessous) */}
+        <div style={{ minWidth: '88px', flexShrink: 0, paddingLeft: '0.6rem' }}>
           <h1 style={{
             fontFamily: 'var(--serif)',
             fontSize: '1.75rem', fontWeight: 400,
@@ -411,14 +413,13 @@ export default function ListPage({ source, navigate, navFocused, onFocusNav }: P
 
         {/* Sort tabs in pill container */}
         <div style={{
-          display: 'flex', alignItems: 'center',
+          display: 'flex', alignItems: 'center', marginLeft: '1rem', flexShrink: 0,
           background: 'var(--bg-elevated)',
           border: '1px solid var(--line-strong)',
           borderRadius: '4px',
           padding: '4px',
-          gap: '2px',
         }}>
-          {SORT_OPTIONS.map((opt) => {
+          {SORT_OPTIONS.map((opt, i) => {
             const isActive = sort === opt.id;
             const isFocused = zone === 'sort' && isActive;
             return (
@@ -427,6 +428,7 @@ export default function ListPage({ source, navigate, navFocused, onFocusNav }: P
                 data-focused={isFocused}
                 onClick={() => { setSort(opt.id); setZone('sort'); }}
                 style={{
+                  marginLeft: i > 0 ? '2px' : 0,
                   padding: '6px 14px', borderRadius: '3px',
                   background: isActive ? 'var(--accent)' : 'transparent',
                   border: 'none',
@@ -446,7 +448,7 @@ export default function ListPage({ source, navigate, navFocused, onFocusNav }: P
 
         {/* Actions sur la liste (renommer / supprimer) */}
         {collectionId !== null && (
-          <div style={{ display: 'flex', alignItems: 'center' }}>
+          <div style={{ display: 'flex', alignItems: 'center', marginLeft: '1rem', flexShrink: 0 }}>
             {ACTIONS.map((action, i) => {
               const isFocused = zone === 'actions' && focusedAction === i;
               const label = action === 'rename'
@@ -475,8 +477,8 @@ export default function ListPage({ source, navigate, navFocused, onFocusNav }: P
           </div>
         )}
 
-        {/* Genre filter chips */}
-        <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap', alignItems: 'center' }}>
+        {/* Genre filter chips — marges droite/basse par chip, la dernière ligne compensée par le conteneur */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', marginLeft: '1rem', marginBottom: '-0.3rem' }}>
           {genreList.map((g, i) => {
             const isSelected = g === selectedGenre;
             const isFocused = zone === 'genre' && focusedGenreIdx === i;
@@ -486,6 +488,7 @@ export default function ListPage({ source, navigate, navFocused, onFocusNav }: P
                 onClick={() => { setSelectedGenre(g); setFocusedGenreIdx(i); setFocusedIdx(0); setZone('genre'); }}
                 className={isSelected ? 'chip accent' : 'chip'}
                 style={{
+                  marginRight: '0.3rem', marginBottom: '0.3rem',
                   cursor: 'pointer',
                   outline: isFocused ? '2px solid var(--accent)' : 'none',
                   outlineOffset: '5px',
@@ -508,7 +511,6 @@ export default function ListPage({ source, navigate, navFocused, onFocusNav }: P
             display: 'flex', flexDirection: 'column', alignItems: 'center',
             overflowY: 'auto', paddingTop: '0.5rem', paddingBottom: '0.4rem',
             borderRight: '1px solid var(--line)',
-            gap: '0.01rem',
           }}
         >
           <span style={{
@@ -560,18 +562,20 @@ export default function ListPage({ source, navigate, navFocused, onFocusNav }: P
                 : 'Aucun contenu disponible'}
             </div>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: `repeat(${COLS}, 1fr)`, gap: '16px' }}>
+            /* Ni CSS Grid ni `gap` flex sur Chromium 53 : cellules en % avec padding */
+            <div style={{ display: 'flex', flexWrap: 'wrap', margin: '-8px' }}>
               {sortedItems.map((media, idx) => {
                 const isFocused = zone === 'grid' && focusedIdx === idx;
                 return (
-                  <GridCard
-                    key={media.id}
-                    ref={isFocused ? focusedCardRef : null}
-                    media={media}
-                    isFocused={isFocused}
-                    watched={watchedIds.has(media.id)}
-                    onSelect={handleCardSelect}
-                  />
+                  <div key={media.id} style={{ width: `${100 / COLS}%`, padding: '8px' }}>
+                    <GridCard
+                      ref={isFocused ? focusedCardRef : null}
+                      media={media}
+                      isFocused={isFocused}
+                      watched={watchedIds.has(media.id)}
+                      onSelect={handleCardSelect}
+                    />
+                  </div>
                 );
               })}
             </div>

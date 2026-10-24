@@ -104,7 +104,6 @@ export default function PlayerPage({ mediaId, episodeId, title, seriesTitle, vid
           alignItems: 'center',
           justifyContent: 'center',
           flexDirection: 'column',
-          gap: '1rem',
         }}
       >
         <div
@@ -117,7 +116,7 @@ export default function PlayerPage({ mediaId, episodeId, title, seriesTitle, vid
             animation: 'spin 1s linear infinite',
           }}
         />
-        <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Chargement du flux…</span>
+        <span style={{ marginTop: '1rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>Chargement du flux…</span>
         <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
       </div>
     );
@@ -134,17 +133,16 @@ export default function PlayerPage({ mediaId, episodeId, title, seriesTitle, vid
           alignItems: 'center',
           justifyContent: 'center',
           flexDirection: 'column',
-          gap: '1rem',
         }}
       >
         <span style={{ color: 'var(--red)', fontSize: '1rem' }}>Erreur de lecture</span>
-        <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>
+        <span style={{ marginTop: '1rem', color: 'var(--text-muted)', fontSize: '0.8rem' }}>
           Le NAS est peut-être hors ligne
         </span>
         <button
           onClick={onBack}
           style={{
-            marginTop: '1rem',
+            marginTop: '2rem',
             padding: '0.6rem 1.5rem',
             background: 'var(--red)',
             border: 'none',

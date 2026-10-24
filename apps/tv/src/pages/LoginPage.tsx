@@ -94,21 +94,21 @@ export default function LoginPage({ onLogin }: Props) {
       </div>
 
       {/* NAS status top-right */}
-      <div style={{ position: 'absolute', top: '1.75rem', right: '1.75rem', display: 'flex', alignItems: 'center', gap: '0.875rem' }}>
+      <div style={{ position: 'absolute', top: '1.75rem', right: '1.75rem', display: 'flex', alignItems: 'center' }}>
         {/* API status */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center' }}>
           <span style={{
             width: '6px', height: '6px', borderRadius: '50%',
             background: health.api === null ? 'rgba(255,255,255,0.25)' : health.api ? 'var(--green-online)' : '#f87171',
             boxShadow: health.api ? '0 0 6px var(--green-online)' : 'none',
             display: 'inline-block', flexShrink: 0, transition: 'background 0.4s',
           }} />
-          <span style={{ fontFamily: 'var(--mono)', fontSize: '0.38rem', color: 'rgba(255,255,255,0.5)' }}>
+          <span style={{ marginLeft: '0.375rem', fontFamily: 'var(--mono)', fontSize: '0.38rem', color: 'rgba(255,255,255,0.5)' }}>
             {health.api === null ? '…' : health.api ? 'API' : 'API hors ligne'}
           </span>
         </div>
         {/* NAS status */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', marginLeft: '0.875rem' }}>
           <span style={{
             width: '6px', height: '6px', borderRadius: '50%',
             background: health.nas === null ? 'rgba(255,255,255,0.25)'
@@ -118,7 +118,7 @@ export default function LoginPage({ onLogin }: Props) {
             boxShadow: health.nas === 'ok' ? '0 0 6px var(--green-online)' : 'none',
             display: 'inline-block', flexShrink: 0, transition: 'background 0.4s',
           }} />
-          <span style={{ fontFamily: 'var(--mono)', fontSize: '0.38rem', color: 'rgba(255,255,255,0.5)' }}>
+          <span style={{ marginLeft: '0.375rem', fontFamily: 'var(--mono)', fontSize: '0.38rem', color: 'rgba(255,255,255,0.5)' }}>
             {health.nas === null ? '…'
               : health.nas === 'ok' ? 'NAS en ligne'
               : health.nas === 'offline' ? 'NAS hors ligne'
@@ -246,7 +246,7 @@ export default function LoginPage({ onLogin }: Props) {
         )}
 
         {/* Buttons */}
-        <div style={{ display: 'flex', gap: '0.4375rem' }}>
+        <div style={{ display: 'flex' }}>
           <button
             ref={submitRef}
             data-focused={focusedField === 'submit'}
@@ -292,12 +292,13 @@ export default function LoginPage({ onLogin }: Props) {
 function NasflixLogo({ size }: { size: number }) {
   const s = size / 32; // scale factor (base 32px = 1rem)
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: `${s * 0.4}rem` }}>
+    <div style={{ display: 'flex', alignItems: 'center' }}>
       <svg width={size * 1.1} height={size * 1.1} viewBox="0 0 40 40" fill="none">
         <rect width="40" height="40" rx="9" fill="var(--accent)" />
         <path d="M16 13 L28 20 L16 27 Z" fill="#0c0c10" />
       </svg>
       <span style={{
+        marginLeft: `${s * 0.4}rem`,
         fontFamily: 'Inter, sans-serif', fontWeight: 800,
         fontSize: `${s * 0.82}rem`, letterSpacing: '0.02em',
         textTransform: 'uppercase', color: 'var(--text)',

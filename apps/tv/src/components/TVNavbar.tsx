@@ -26,12 +26,13 @@ const BASE_ITEMS: NavItemId[] = ['home', 'films', 'series', 'collections', 'sear
 /** Play-variant logo: rounded square with accent fill + play triangle */
 function NasflixLogo() {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+    <div style={{ display: 'flex', alignItems: 'center' }}>
       <svg width="40" height="40" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
         <rect width="40" height="40" rx="9" fill="var(--accent)" />
         <path d="M16 13 L28 20 L16 27 Z" fill="#0c0c10" />
       </svg>
       <span style={{
+        marginLeft: '0.4rem',
         fontFamily: 'Inter, sans-serif',
         fontWeight: 800,
         fontSize: '0.56rem',
@@ -62,7 +63,7 @@ function ClockDisplay() {
   }, []);
 
   return (
-    <span style={{ fontFamily: 'var(--mono)', fontSize: '0.38rem', color: 'var(--text-muted)' }}>
+    <span style={{ marginLeft: '0.7rem', fontFamily: 'var(--mono)', fontSize: '0.38rem', color: 'var(--text-muted)' }}>
       {time}
     </span>
   );
@@ -155,7 +156,7 @@ export default function TVNavbar({
       id: 'search',
       label: 'Rechercher',
       icon: (
-        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}>
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0, marginRight: '0.22rem' }}>
           <circle cx="6.5" cy="6.5" r="5" stroke="currentColor" strokeWidth="1.5" />
           <path d="M10.5 10.5 L14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
@@ -177,7 +178,7 @@ export default function TVNavbar({
       zIndex: 100,
     }}>
       {/* Left: Logo + separator + nav links */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem' }}>
+      <div style={{ display: 'flex', alignItems: 'center' }}>
         {/* Logo */}
         <button
           onClick={() => { setFocusedItem('home'); onNavigateHome(); }}
@@ -193,11 +194,11 @@ export default function TVNavbar({
         </button>
 
         {/* Separator */}
-        <div style={{ width: 1, height: '1rem', background: 'var(--line-strong)', flexShrink: 0 }} />
+        <div style={{ width: 1, height: '1rem', marginLeft: '1.25rem', background: 'var(--line-strong)', flexShrink: 0 }} />
 
         {/* Nav tabs */}
-        <nav style={{ display: 'flex', gap: '0.1rem' }}>
-          {navLinks.map((item) => {
+        <nav style={{ display: 'flex', marginLeft: '1.25rem' }}>
+          {navLinks.map((item, i) => {
             const isActive = currentScreen === item.id;
             const isFocused = focused && focusedItem === item.id;
             return (
@@ -205,12 +206,13 @@ export default function TVNavbar({
                 key={item.id}
                 onClick={() => { setFocusedItem(item.id); activateItem(item.id); }}
                 style={{
+                  marginLeft: i > 0 ? '0.1rem' : 0,
                   background: 'none', border: 'none', cursor: 'pointer',
                   padding: '0.25rem 0.6rem',
                   paddingBottom: isActive ? 'calc(0.25rem - 2px)' : '0.25rem',
                   borderRadius: '4px',
                   borderBottom: `2px solid ${isActive ? 'var(--accent)' : 'transparent'}`,
-                  display: 'flex', alignItems: 'center', gap: '0.22rem',
+                  display: 'flex', alignItems: 'center',
                   fontSize: '0.47rem', fontWeight: isActive ? 600 : 500,
                   color: isActive ? '#fff' : 'var(--text-muted)',
                   outline: isFocused ? '2px solid var(--accent)' : 'none',
@@ -228,10 +230,10 @@ export default function TVNavbar({
       </div>
 
       {/* Right: NAS status + WoL + clock + cinéclub + avatar + logout */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
+      <div style={{ display: 'flex', alignItems: 'center' }}>
         {/* NAS status chip */}
         <div style={{
-          display: 'flex', alignItems: 'center', gap: '0.3rem',
+          display: 'flex', alignItems: 'center',
           padding: '0.1rem 0.3rem',
           background: 'rgba(255,255,255,0.04)',
           border: '1px solid var(--line-strong)',
@@ -243,7 +245,7 @@ export default function TVNavbar({
             boxShadow: nasOnline ? '0 0 5px var(--green-online)' : 'none',
             display: 'inline-block',
           }} />
-          <span style={{ fontFamily: 'var(--mono)', fontSize: '0.34rem', color: 'var(--text-muted)', letterSpacing: '0.04em' }}>
+          <span style={{ marginLeft: '0.3rem', fontFamily: 'var(--mono)', fontSize: '0.34rem', color: 'var(--text-muted)', letterSpacing: '0.04em' }}>
             NAS · DS920+
           </span>
         </div>
@@ -255,7 +257,8 @@ export default function TVNavbar({
             disabled={wolStatus !== 'idle'}
             data-focused={focused && focusedItem === 'wol'}
             style={{
-              display: 'flex', alignItems: 'center', gap: '0.3rem',
+              marginLeft: '0.7rem',
+              display: 'flex', alignItems: 'center',
               padding: '0.1rem 0.3rem',
               background: 'var(--accent-soft)',
               border: '1px solid var(--accent-line)',
@@ -275,14 +278,15 @@ export default function TVNavbar({
         <ClockDisplay />
 
         {/* Separator */}
-        <div style={{ width: 1, height: '1rem', background: 'var(--line-strong)', flexShrink: 0 }} />
+        <div style={{ width: 1, height: '1rem', marginLeft: '0.7rem', background: 'var(--line-strong)', flexShrink: 0 }} />
 
         {/* Cinéclub switcher */}
         {cineClubName && (
           <button
             onClick={() => { setFocusedItem('cineclubs'); onChangeCineClub(); }}
             style={{
-              display: 'flex', alignItems: 'center', gap: '0.3rem',
+              marginLeft: '0.7rem',
+              display: 'flex', alignItems: 'center',
               padding: '0.1rem 0.3rem',
               background: focused && focusedItem === 'cineclubs' ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.05)',
               border: `1px solid ${focused && focusedItem === 'cineclubs' ? 'rgba(255,255,255,0.3)' : 'var(--line-strong)'}`,
@@ -292,7 +296,7 @@ export default function TVNavbar({
               outlineOffset: '5px',
             }}
           >
-            <span style={{ color: 'var(--text-dim)', fontSize: '0.34rem' }}>↕</span>
+            <span style={{ color: 'var(--text-dim)', fontSize: '0.34rem', marginRight: '0.3rem' }}>↕</span>
             {cineClubName}
           </button>
         )}
@@ -300,6 +304,7 @@ export default function TVNavbar({
         {/* User avatar */}
         <div style={{
           width: '1.1rem', height: '1.1rem', borderRadius: '8px',
+          marginLeft: '0.7rem',
           background: 'linear-gradient(135deg, rgba(177,58,48,0.6), rgba(177,58,48,0.25))',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           fontFamily: 'var(--serif)',
@@ -317,6 +322,7 @@ export default function TVNavbar({
           style={{
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             width: '1.1rem', height: '1.1rem',
+            marginLeft: '0.7rem',
             background: focused && focusedItem === 'settings' ? 'rgba(255,255,255,0.1)' : 'transparent',
             border: `1px solid ${focused && focusedItem === 'settings' ? 'rgba(255,255,255,0.3)' : 'transparent'}`,
             borderRadius: '6px',
@@ -324,28 +330,35 @@ export default function TVNavbar({
             cursor: 'pointer',
             outline: focused && focusedItem === 'settings' ? '2px solid var(--accent)' : 'none',
             outlineOffset: '3px',
-            fontSize: '0.55rem',
           }}
           title="Paramètres"
         >
-          ⚙
+          {/* SVG plutôt que ⚙ / ⏻ : absents des polices des TV webOS 4.x (carrés vides) */}
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <circle cx="12" cy="12" r="8" strokeWidth="3.5" strokeDasharray="3.14 3.14" />
+            <circle cx="12" cy="12" r="5.5" strokeWidth="2" />
+          </svg>
         </button>
 
         {/* Logout */}
         <button
           onClick={() => { setFocusedItem('logout'); onLogout(); }}
           style={{
-            display: 'flex', alignItems: 'center', gap: '0.3rem',
+            marginLeft: '0.7rem',
+            display: 'flex', alignItems: 'center',
             padding: '0.1rem 0.3rem',
             background: focused && focusedItem === 'logout' ? 'rgba(177,58,48,0.2)' : 'transparent',
             border: `1px solid ${focused && focusedItem === 'logout' ? 'var(--accent-line)' : 'transparent'}`,
             borderRadius: '999px',
             color: focused && focusedItem === 'logout' ? '#fca5a5' : 'var(--text-dim)',
-            fontSize: '0.38rem', fontWeight: 600, cursor: 'pointer',
+            cursor: 'pointer',
             outline: 'none',
           }}
         >
-          ⏻
+          <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+            <path d="M8 1.75v5.5" />
+            <path d="M4.6 3.9a5.25 5.25 0 1 0 6.8 0" />
+          </svg>
         </button>
       </div>
     </header>

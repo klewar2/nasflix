@@ -50,6 +50,7 @@ function normalizeMedia(m: any): NormalizedMedia {
 function ContinueCard({
   item,
   isFocused,
+  first,
   onClick,
 }: {
   item: {
@@ -60,12 +61,14 @@ function ContinueCard({
     type: 'movie' | 'series';
   };
   isFocused: boolean;
+  first: boolean;
   onClick: () => void;
 }) {
   return (
     <div
       onClick={onClick}
       style={{
+        marginLeft: first ? 0 : '0.5rem',
         width: '8rem', flexShrink: 0, borderRadius: '6px', overflow: 'hidden',
         cursor: 'pointer', position: 'relative',
         outline: isFocused ? '2px solid var(--accent)' : '2px solid transparent',
@@ -78,8 +81,8 @@ function ContinueCard({
         background: 'var(--bg-card)',
       }}
     >
-      {/* 16:9 backdrop */}
-      <div style={{ aspectRatio: '16/9', position: 'relative', overflow: 'hidden' }}>
+      {/* 16:9 backdrop — hauteur fixe : pas d'aspect-ratio sur Chromium 53 */}
+      <div style={{ height: '4.5rem', position: 'relative', overflow: 'hidden' }}>
         {item.backdropUrl ? (
           <img src={item.backdropUrl} alt={item.title}
             style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} loading="lazy" />
@@ -364,7 +367,7 @@ export default function HomePage({ navigate, active, navFocused, onFocusNav }: P
             </h1>
 
             {/* Meta chips */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
+            <div className="chip-row" style={{ marginBottom: '0.35rem' }}>
               {previewMedia.voteAverage && previewMedia.voteAverage > 0 && (
                 <span className="chip gold">★ {previewMedia.voteAverage.toFixed(1)}</span>
               )}
@@ -392,17 +395,17 @@ export default function HomePage({ navigate, active, navFocused, onFocusNav }: P
             )}
 
             {/* CTA buttons */}
-            <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center' }}>
+            <div style={{ display: 'flex', alignItems: 'center' }}>
               <button
                 onClick={() => navigate({ name: 'detail', mediaId: previewMedia.id, mediaType: previewMedia.type })}
                 style={{
-                  display: 'flex', alignItems: 'center', gap: '0.31rem',
+                  display: 'flex', alignItems: 'center',
                   background: '#fff', color: '#0a0a0e',
                   border: 'none', padding: '0.3rem 0.65rem', borderRadius: '4px',
                   fontSize: '0.44rem', fontWeight: 600, cursor: 'pointer',
                 }}
               >
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" style={{ marginRight: '0.31rem' }}>
                   <path d="M2 2 L10 6 L2 10 Z" />
                 </svg>
                 {previewMedia.type === 'series' ? 'Voir la série' : 'Regarder'}
@@ -410,7 +413,8 @@ export default function HomePage({ navigate, active, navFocused, onFocusNav }: P
               <button
                 onClick={() => navigate({ name: 'detail', mediaId: previewMedia.id, mediaType: previewMedia.type })}
                 style={{
-                  display: 'flex', alignItems: 'center', gap: '0.31rem',
+                  marginLeft: '0.6rem',
+                  display: 'flex', alignItems: 'center',
                   background: 'rgba(255,255,255,0.08)',
                   border: '1px solid var(--line-strong)',
                   padding: '0.3rem 0.65rem', borderRadius: '4px',
@@ -430,7 +434,7 @@ export default function HomePage({ navigate, active, navFocused, onFocusNav }: P
         {/* Resume row */}
         {hasResume && (
           <div ref={resumeSectionRef} style={{ marginBottom: '1rem' }}>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem', paddingLeft: '2rem', marginBottom: '0.5rem' }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', paddingLeft: '2rem', marginBottom: '0.5rem' }}>
               <h2 style={{
                 fontFamily: 'var(--serif)',
                 fontSize: '0.8125rem', fontWeight: 400,
@@ -440,6 +444,7 @@ export default function HomePage({ navigate, active, navFocused, onFocusNav }: P
                 Reprendre
               </h2>
               <span style={{
+                marginLeft: '0.5rem',
                 fontFamily: 'var(--mono)',
                 fontSize: '0.34rem', color: 'var(--text-dim)',
                 textTransform: 'uppercase', letterSpacing: '0.1em',
@@ -448,7 +453,7 @@ export default function HomePage({ navigate, active, navFocused, onFocusNav }: P
               </span>
             </div>
             <div style={{
-              display: 'flex', gap: '0.5rem',
+              display: 'flex',
               paddingLeft: '2rem', paddingRight: '2rem',
               paddingTop: '0.5rem', paddingBottom: '0.5rem',
               overflowX: 'auto',
@@ -460,6 +465,7 @@ export default function HomePage({ navigate, active, navFocused, onFocusNav }: P
                     key={`${item.mediaId}-${item.episodeId ?? 'm'}`}
                     item={item}
                     isFocused={isFocused}
+                    first={i === 0}
                     onClick={() => navigate({ name: 'player', mediaId: item.mediaId, episodeId: item.episodeId, title: item.title })}
                   />
                 );

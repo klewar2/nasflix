@@ -82,7 +82,6 @@ export default function MediaRow({ title, items, rowFocused, onSelect, onPreview
         ref={scrollRef}
         style={{
           display: 'flex',
-          gap: '0.5rem',
           paddingLeft: '3rem',
           paddingRight: '3rem',
           overflowX: 'auto',
@@ -116,7 +115,7 @@ function CardWrap({ media, idx, focused, setFocusedIdx, onSelect }: {
   const handleFocus = useCallback(() => setFocusedIdx(idx), [setFocusedIdx, idx]);
   const handleSelect = useCallback(() => onSelect(media), [onSelect, media]);
   return (
-    <div data-card>
+    <div data-card style={{ marginLeft: idx > 0 ? '0.5rem' : 0 }}>
       <MediaCard media={media} focused={focused} onFocus={handleFocus} onSelect={handleSelect} />
     </div>
   );

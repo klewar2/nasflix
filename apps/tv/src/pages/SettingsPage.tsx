@@ -53,18 +53,18 @@ export default function SettingsPage({ onBack }: Props) {
       color: 'var(--text)',
       background: 'var(--bg)',
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '2rem' }}>
+      <div style={{ display: 'flex', alignItems: 'center', marginBottom: '2rem' }}>
         <button
           onClick={onBack}
           style={{
             background: 'none', border: 'none', cursor: 'pointer',
             color: 'var(--text-muted)', fontSize: '0.55rem', padding: '0.3rem 0.6rem',
-            borderRadius: '4px', display: 'flex', alignItems: 'center', gap: '0.3rem',
+            borderRadius: '4px', display: 'flex', alignItems: 'center',
           }}
         >
           ← Retour
         </button>
-        <h1 style={{ fontSize: '0.75rem', fontWeight: 700, margin: 0 }}>Paramètres</h1>
+        <h1 style={{ fontSize: '0.75rem', fontWeight: 700, marginLeft: '1rem' }}>Paramètres</h1>
       </div>
 
       <div style={{ maxWidth: '28rem' }}>
@@ -75,7 +75,7 @@ export default function SettingsPage({ onBack }: Props) {
           Conditionne les codecs envoyés à Jellyfin. Si le serveur est surchargé, utilisez Direct Play.
         </p>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
           {OPTIONS.map((opt, idx) => {
             const isSelected = current === opt.value;
             const isFocused = focusIdx === idx;
@@ -84,7 +84,8 @@ export default function SettingsPage({ onBack }: Props) {
                 key={opt.value}
                 onClick={() => { setFocusIdx(idx); mutation.mutate(opt.value); }}
                 style={{
-                  display: 'flex', alignItems: 'center', gap: '0.9rem',
+                  marginTop: idx > 0 ? '0.75rem' : 0,
+                  display: 'flex', alignItems: 'center',
                   padding: '0.8rem 1rem',
                   background: isSelected ? 'rgba(229,9,20,0.12)' : 'rgba(255,255,255,0.03)',
                   border: `1.5px solid ${isFocused ? 'var(--accent)' : isSelected ? 'rgba(229,9,20,0.4)' : 'var(--line-strong)'}`,
@@ -103,7 +104,7 @@ export default function SettingsPage({ onBack }: Props) {
                   background: isSelected ? 'var(--accent)' : 'transparent',
                   transition: 'background 0.12s, border-color 0.12s',
                 }} />
-                <div>
+                <div style={{ marginLeft: '0.9rem' }}>
                   <p style={{ fontSize: '0.46rem', fontWeight: isSelected ? 700 : 500, color: isSelected ? '#fff' : 'var(--text)', margin: 0 }}>
                     {opt.label}
                   </p>

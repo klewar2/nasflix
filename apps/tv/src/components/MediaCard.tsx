@@ -42,12 +42,12 @@ function MediaCard({ media, focused, onFocus, onSelect }: Props) {
         <img
           src={media.posterUrl}
           alt={media.title}
-          style={{ width: '100%', aspectRatio: '2/3', objectFit: 'cover', display: 'block' }}
+          style={{ width: '100%', height: '7.5rem', objectFit: 'cover', display: 'block' }}
           loading="lazy"
         />
       ) : (
         <div style={{
-          width: '100%', aspectRatio: '2/3',
+          width: '100%', height: '7.5rem',
           background: 'linear-gradient(135deg, #27272a, #18181b)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           padding: '0.75rem', textAlign: 'center',
@@ -91,12 +91,12 @@ function MediaCard({ media, focused, onFocus, onSelect }: Props) {
           {media.title}
         </p>
         {focused && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center' }}>
             {media.releaseYear && (
               <span style={{ fontSize: '0.38rem', color: 'rgba(255,255,255,0.55)' }}>{media.releaseYear}</span>
             )}
             {media.voteAverage && media.voteAverage > 0 && (
-              <span style={{ fontSize: '0.38rem', color: '#fbbf24', fontWeight: 700 }}>★ {media.voteAverage.toFixed(1)}</span>
+              <span style={{ fontSize: '0.38rem', color: '#fbbf24', fontWeight: 700, marginLeft: media.releaseYear ? '0.4rem' : 0 }}>★ {media.voteAverage.toFixed(1)}</span>
             )}
           </div>
         )}

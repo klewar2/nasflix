@@ -129,14 +129,14 @@ export default function VideoPlayer({
         <div style={{
           position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
           display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-          gap: '0.625rem', pointerEvents: 'none', background: 'rgba(0,0,0,0.35)',
+          pointerEvents: 'none', background: 'rgba(0,0,0,0.35)',
         }}>
           <div style={{
             width: '2rem', height: '2rem',
             border: '2px solid rgba(255,255,255,0.1)', borderTop: '2px solid var(--accent)',
             borderRadius: '50%', animation: 'nasflix-spin 0.8s linear infinite',
           }} />
-          <span style={{ color: 'rgba(255,255,255,0.6)', fontFamily: 'var(--mono)', fontSize: '0.34rem', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
+          <span style={{ marginTop: '0.625rem', color: 'rgba(255,255,255,0.6)', fontFamily: 'var(--mono)', fontSize: '0.34rem', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
             BUFFER…
           </span>
           <style>{`@keyframes nasflix-spin { to { transform: rotate(360deg); } }`}</style>
@@ -190,17 +190,18 @@ export default function VideoPlayer({
             <div style={{ fontFamily: 'var(--mono)', fontSize: '0.375rem', color: 'var(--text-dim)', marginBottom: '0.875rem' }}>
               sur {formatTime(savedProgress.duration)} · {formatTime(Math.max(0, savedProgress.duration - savedProgress.currentTime))} restantes
             </div>
-            <div style={{ display: 'flex', gap: '0.375rem', justifyContent: 'center', marginBottom: '0.5rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '0.5rem' }}>
               <button style={{
                 background: '#fff', color: '#0a0a0e', border: 'none',
                 padding: '0.375rem 0.75rem', borderRadius: '4px',
                 fontSize: '0.44rem', fontWeight: 600, cursor: 'pointer',
-                display: 'flex', alignItems: 'center', gap: '0.25rem',
+                display: 'flex', alignItems: 'center',
               }} onClick={nav.doResume}>
-                <svg width="10" height="10" viewBox="0 0 12 12"><path d="M3 1.5v9l7.5-4.5z" fill="currentColor"/></svg>
+                <svg width="10" height="10" viewBox="0 0 12 12" style={{ marginRight: '0.25rem' }}><path d="M3 1.5v9l7.5-4.5z" fill="currentColor"/></svg>
                 Reprendre
               </button>
               <button style={{
+                marginLeft: '0.375rem',
                 background: 'rgba(255,255,255,0.08)', color: '#fff',
                 border: '1px solid var(--line-strong)',
                 padding: '0.375rem 0.6875rem', borderRadius: '4px',
@@ -240,12 +241,12 @@ export default function VideoPlayer({
         <div style={{
           position: 'absolute', top: 0, left: 0, right: 0,
           padding: '0.875rem 2rem',
-          display: 'flex', alignItems: 'center', gap: '0.5625rem',
+          display: 'flex', alignItems: 'center',
           background: 'linear-gradient(180deg, rgba(0,0,0,0.8) 0%, transparent 100%)',
           pointerEvents: 'none',
         }}>
           <button onClick={onBack} style={{
-            display: 'flex', alignItems: 'center', gap: '0.3125rem',
+            display: 'flex', alignItems: 'center',
             padding: '0.25rem 0.4375rem',
             background: 'rgba(0,0,0,0.4)', border: '1px solid rgba(255,255,255,0.12)',
             borderRadius: '4px', color: '#fff', cursor: 'pointer', pointerEvents: 'auto',
@@ -253,17 +254,17 @@ export default function VideoPlayer({
             <svg width="10" height="10" viewBox="0 0 14 14" fill="none">
               <path d="M9 2L4 7l5 5" stroke="#fff" strokeWidth="1.6" strokeLinecap="round"/>
             </svg>
-            <span style={{ fontFamily: 'var(--mono)', fontSize: '0.34rem', letterSpacing: '0.08em' }}>RETOUR</span>
+            <span style={{ marginLeft: '0.3125rem', fontFamily: 'var(--mono)', fontSize: '0.34rem', letterSpacing: '0.08em' }}>RETOUR</span>
           </button>
           {title && (
-            <div>
+            <div style={{ marginLeft: '0.5625rem' }}>
               <div className="uppercase-eyebrow" style={{ fontSize: '0.3rem' }}>{title}</div>
             </div>
           )}
           <div style={{ flex: 1 }} />
-          {videoQuality === '4K' && <span className="quality uhd">4K</span>}
-          {hdr && <span className="quality hdr">HDR</span>}
-          <span style={{ fontFamily: 'var(--mono)', fontSize: '0.375rem', color: 'rgba(255,255,255,0.6)' }}>
+          {videoQuality === '4K' && <span className="quality uhd" style={{ marginLeft: '0.5625rem' }}>4K</span>}
+          {hdr && <span className="quality hdr" style={{ marginLeft: '0.5625rem' }}>HDR</span>}
+          <span style={{ marginLeft: '0.5625rem', fontFamily: 'var(--mono)', fontSize: '0.375rem', color: 'rgba(255,255,255,0.6)' }}>
             {nav.clockTime}
           </span>
         </div>
@@ -286,12 +287,12 @@ export default function VideoPlayer({
               <div style={{ flex: 1 }} />
               {nav.seekMode && (
                 <span style={{
-                  display: 'flex', alignItems: 'center', gap: '0.3125rem',
+                  display: 'flex', alignItems: 'center',
                   padding: '0.1875rem 0.4375rem',
                   background: 'var(--accent-soft)', border: '1px solid var(--accent-line)', borderRadius: '4px',
                 }}>
                   <span style={{ width: '0.25rem', height: '0.25rem', borderRadius: '50%', background: 'var(--accent)', animation: 'pulse-soft 2s ease-in-out infinite' }} />
-                  <span style={{ fontFamily: 'var(--mono)', fontSize: '0.375rem', color: '#e8b3ad', letterSpacing: '0.08em' }}>SCRUB</span>
+                  <span style={{ marginLeft: '0.3125rem', fontFamily: 'var(--mono)', fontSize: '0.375rem', color: '#e8b3ad', letterSpacing: '0.08em' }}>SCRUB</span>
                 </span>
               )}
               <span style={{ fontFamily: 'var(--mono)', fontSize: '0.375rem', color: 'rgba(255,255,255,0.5)', marginLeft: '0.5625rem' }}>
@@ -329,8 +330,8 @@ export default function VideoPlayer({
           </div>
 
           {/* Transport row */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4375rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center' }}>
+            <div style={{ display: 'flex', alignItems: 'center' }}>
               {/* Prev episode (SkipBack) si dispo, sinon Restart */}
               <RoundBtn size={46} focused={nav.navMode === 'transport' && nav.transportFocus === 0}
                 onClick={() => nav.activateTransportBtn(0)}>
@@ -341,12 +342,12 @@ export default function VideoPlayer({
                 )}
               </RoundBtn>
               {/* −10s */}
-              <RoundBtn size={46} sub="−10" focused={nav.navMode === 'transport' && nav.transportFocus === 1}
+              <RoundBtn size={46} sub="−10" style={{ marginLeft: '0.4375rem' }} focused={nav.navMode === 'transport' && nav.transportFocus === 1}
                 onClick={() => nav.activateTransportBtn(1)}>
                 <svg width="14" height="14" viewBox="0 0 14 14"><path d="M12 7a5 5 0 1 1-5-5V0L3.5 3.5 7 7" stroke="currentColor" strokeWidth="1.4" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>
               </RoundBtn>
               {/* Play/Pause */}
-              <RoundBtn size={64} big focused={nav.navMode === 'transport' && nav.transportFocus === 2}
+              <RoundBtn size={64} big style={{ marginLeft: '0.4375rem' }} focused={nav.navMode === 'transport' && nav.transportFocus === 2}
                 onClick={() => nav.activateTransportBtn(2)}>
                 {playing
                   ? <svg width="18" height="18" viewBox="0 0 18 18"><rect x="2" y="2" width="5" height="14" rx="1" fill="currentColor"/><rect x="11" y="2" width="5" height="14" rx="1" fill="currentColor"/></svg>
@@ -354,13 +355,13 @@ export default function VideoPlayer({
                 }
               </RoundBtn>
               {/* +10s */}
-              <RoundBtn size={46} sub="+10" focused={nav.navMode === 'transport' && nav.transportFocus === 3}
+              <RoundBtn size={46} sub="+10" style={{ marginLeft: '0.4375rem' }} focused={nav.navMode === 'transport' && nav.transportFocus === 3}
                 onClick={() => nav.activateTransportBtn(3)}>
                 <svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 7a5 5 0 1 0 5-5V0L10.5 3.5 7 7" stroke="currentColor" strokeWidth="1.4" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>
               </RoundBtn>
               {/* Next episode — affiché uniquement si dispo */}
               {nav.hasNextEpisode && (
-                <RoundBtn size={46} focused={nav.navMode === 'transport' && nav.transportFocus === 4}
+                <RoundBtn size={46} style={{ marginLeft: '0.4375rem' }} focused={nav.navMode === 'transport' && nav.transportFocus === 4}
                   onClick={() => nav.activateTransportBtn(4)}>
                   <svg width="13" height="13" viewBox="0 0 13 13"><path d="M3 1.5v10l8-5z M11 1.5v10" stroke="currentColor" strokeWidth="1.4" fill="none" strokeLinecap="round"/></svg>
                 </RoundBtn>
@@ -372,30 +373,32 @@ export default function VideoPlayer({
             {/* Prev / Next episode text buttons */}
             {onPrevEpisode && (
               <button onClick={onPrevEpisode} style={{
+                marginLeft: '0.75rem',
                 background: 'rgba(255,255,255,0.06)', color: '#fff',
                 border: '1px solid var(--line-strong)', borderRadius: '4px',
                 padding: '0.3125rem 0.5625rem', fontSize: '0.41rem', fontWeight: 500,
-                cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem',
+                cursor: 'pointer', display: 'flex', alignItems: 'center',
               }}>
-                <svg width="13" height="13" viewBox="0 0 13 13"><path d="M10 1v11l-8-5.5z M2 1v11" stroke="currentColor" strokeWidth="1.4" fill="none" strokeLinecap="round"/></svg>
+                <svg width="13" height="13" viewBox="0 0 13 13" style={{ marginRight: '0.25rem' }}><path d="M10 1v11l-8-5.5z M2 1v11" stroke="currentColor" strokeWidth="1.4" fill="none" strokeLinecap="round"/></svg>
                 Épisode précédent
               </button>
             )}
             {onNextEpisode && (
               <button onClick={onNextEpisode} style={{
+                marginLeft: '0.75rem',
                 background: 'rgba(255,255,255,0.06)', color: '#fff',
                 border: '1px solid var(--line-strong)', borderRadius: '4px',
                 padding: '0.3125rem 0.5625rem', fontSize: '0.41rem', fontWeight: 500,
-                cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem',
+                cursor: 'pointer', display: 'flex', alignItems: 'center',
               }}>
-                <svg width="13" height="13" viewBox="0 0 13 13"><path d="M3 1v11l8-5.5z M11 1v11" stroke="currentColor" strokeWidth="1.4" fill="none" strokeLinecap="round"/></svg>
+                <svg width="13" height="13" viewBox="0 0 13 13" style={{ marginRight: '0.25rem' }}><path d="M3 1v11l8-5.5z M11 1v11" stroke="currentColor" strokeWidth="1.4" fill="none" strokeLinecap="round"/></svg>
                 Épisode suivant
               </button>
             )}
           </div>
 
           {/* ── Audio / Sous-titres : SOUS les boutons (↓ depuis la barre de transport) ── */}
-          <div style={{ display: 'flex', gap: '0.1875rem', marginTop: '0.875rem', alignItems: 'center' }}>
+          <div style={{ display: 'flex', marginTop: '0.875rem', alignItems: 'center' }}>
             {([
               { id: 'audio' as const, label: 'Audio', sub: nav.audioSummary },
               { id: 'subtitle' as const, label: 'Sous-titres', sub: nav.subSummary },
@@ -410,7 +413,7 @@ export default function VideoPlayer({
                     background: active ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.04)',
                     border: `1px solid ${active ? 'rgba(255,255,255,0.25)' : 'var(--line-strong)'}`,
                     display: 'flex', flexDirection: 'column', minWidth: '3.75rem',
-                    marginRight: '0.1875rem',
+                    marginRight: '0.375rem',
                     cursor: 'pointer',
                     outline: active ? '3px solid rgba(255,255,255,0.5)' : 'none', outlineOffset: '3px',
                   }}
@@ -499,16 +502,16 @@ export default function VideoPlayer({
       {videoError && (
         <div style={{
           position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, display: 'flex', flexDirection: 'column',
-          alignItems: 'center', justifyContent: 'center', gap: '0.75rem',
+          alignItems: 'center', justifyContent: 'center',
           background: 'rgba(0,0,0,0.88)',
         }}>
           <span style={{ fontSize: '2rem' }}>⚠️</span>
-          <span style={{ color: '#e50914', fontSize: '1rem', fontWeight: 700 }}>Erreur de lecture</span>
-          <span style={{ color: 'rgba(255,255,255,0.6)', fontSize: '0.75rem' }}>
+          <span style={{ marginTop: '0.75rem', color: '#e50914', fontSize: '1rem', fontWeight: 700 }}>Erreur de lecture</span>
+          <span style={{ marginTop: '0.75rem', color: 'rgba(255,255,255,0.6)', fontSize: '0.75rem' }}>
             Code {videoError.code} — {videoError.message || 'Format non supporté'}
           </span>
           <button onClick={onBack} style={{
-            marginTop: '0.5rem', padding: '0.5rem 1.5rem', background: '#e50914',
+            marginTop: '1.25rem', padding: '0.5rem 1.5rem', background: '#e50914',
             border: 'none', borderRadius: '6px', color: '#fff', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer',
           }}>
             ← Retour
@@ -542,9 +545,9 @@ export default function VideoPlayer({
   );
 }
 
-function RoundBtn({ size, big, sub, focused, onClick, children }: {
+function RoundBtn({ size, big, sub, focused, style, onClick, children }: {
   size: number; big?: boolean; sub?: string; focused?: boolean;
-  onClick?: () => void; children: React.ReactNode;
+  style?: React.CSSProperties; onClick?: () => void; children: React.ReactNode;
 }) {
   return (
     <div
@@ -562,6 +565,7 @@ function RoundBtn({ size, big, sub, focused, onClick, children }: {
         outlineOffset: '4px',
         transform: focused ? 'scale(1.15)' : 'scale(1)',
         boxShadow: focused ? '0 0 18px rgba(229,9,20,0.45)' : undefined,
+        ...style,
       }}
     >
       {children}

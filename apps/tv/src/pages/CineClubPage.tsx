@@ -31,6 +31,8 @@ function ClubCard({ club, isFocused, accentColor, onClick, onFocus, loading }: {
       disabled={loading}
       style={{
         width: '15rem', padding: '1.125rem',
+        // Espacement dans la rangée qui passe à la ligne (pas de `gap` flex sur Chromium 53)
+        marginRight: '0.75rem', marginBottom: '0.75rem',
         background: isFocused
           ? `linear-gradient(160deg, rgba(177,58,48,0.16), rgba(20,20,28,0.95))`
           : 'rgba(20,20,28,0.6)',
@@ -155,10 +157,10 @@ export default function CineClubPage({ onSelect }: Props) {
         {/* Top bar */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.75rem' }}>
           <NasflixLogo size={32} />
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center' }}>
             <span style={{ fontSize: '0.44rem', color: 'var(--text-muted)' }}>Connecté en tant que</span>
             <div style={{
-              width: '1.125rem', height: '1.125rem', borderRadius: '50%',
+              width: '1.125rem', height: '1.125rem', borderRadius: '50%', marginLeft: '0.5rem',
               background: 'var(--accent)',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               fontSize: '0.44rem', fontWeight: 700, color: '#fff',
@@ -192,7 +194,7 @@ export default function CineClubPage({ onSelect }: Props) {
             Chargement…
           </div>
         ) : (
-          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap' }}>
             {clubs.map((club, idx) => (
               <ClubCard
                 key={club.id}
@@ -208,18 +210,19 @@ export default function CineClubPage({ onSelect }: Props) {
             {/* "Join a club" card */}
             <div style={{
               width: '15rem', padding: '1.125rem',
+              marginRight: '0.75rem', marginBottom: '0.75rem',
               background: 'transparent',
               border: '1px dashed rgba(255,255,255,0.15)',
               borderRadius: '0.5rem',
               display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-              gap: '0.5rem', color: 'var(--text-dim)',
+              color: 'var(--text-dim)',
               minHeight: '10rem',
             }}>
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" style={{ opacity: 0.4 }}>
                 <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="1.5" />
                 <path d="M12 7v10M7 12h10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
               </svg>
-              <span style={{ fontSize: '0.44rem' }}>Rejoindre un club</span>
+              <span style={{ fontSize: '0.44rem', marginTop: '0.5rem' }}>Rejoindre un club</span>
             </div>
           </div>
         )}
@@ -238,12 +241,13 @@ export default function CineClubPage({ onSelect }: Props) {
 function NasflixLogo({ size }: { size: number }) {
   const s = size / 32;
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: `${s * 0.4}rem` }}>
+    <div style={{ display: 'flex', alignItems: 'center' }}>
       <svg width={size * 1.1} height={size * 1.1} viewBox="0 0 40 40" fill="none">
         <rect width="40" height="40" rx="9" fill="var(--accent)" />
         <path d="M16 13 L28 20 L16 27 Z" fill="#0c0c10" />
       </svg>
       <span style={{
+        marginLeft: `${s * 0.4}rem`,
         fontFamily: 'Inter, sans-serif', fontWeight: 800,
         fontSize: `${s * 0.82}rem`, letterSpacing: '0.02em',
         textTransform: 'uppercase', color: 'var(--text)',

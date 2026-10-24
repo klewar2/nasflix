@@ -111,6 +111,12 @@ html, body, #root {
   color: var(--gold);
 }
 
+/* Rangée de chips/badges qui passe à la ligne. Chromium 53 (TV webOS 4.x)
+   ignore `gap` en flexbox : marges droite et basse sur chaque enfant — la marge
+   basse de la dernière ligne est à déduire de celle du conteneur. */
+.chip-row { display: flex; flex-wrap: wrap; align-items: center; }
+.chip-row > * { margin: 0 0.4rem 0.4rem 0; }
+
 /* ── Quality badge ──────────────────────────────────────────────────────── */
 .quality {
   display: inline-flex;

@@ -26,7 +26,8 @@ type FocusZone =
 const NAV_KEYS: number[] = [KEY.UP, KEY.DOWN, KEY.LEFT, KEY.RIGHT, KEY.OK];
 
 const secondaryButtonStyle = (isFocused: boolean) => ({
-  display: 'flex', alignItems: 'center', gap: '0.31rem',
+  display: 'flex', alignItems: 'center',
+  marginRight: '0.6rem', marginBottom: '0.6rem',
   background: 'rgba(255,255,255,0.08)',
   border: '1px solid var(--line-strong)',
   padding: '14px 26px', borderRadius: '4px',
@@ -210,7 +211,7 @@ export default function DetailPage({ mediaId, mediaType, navigate, navFocused, o
       <div style={{ position: 'absolute', top: '720px', left: 0, right: 0, bottom: 0, background: 'var(--bg-deep)' }} />
 
       {/* Content */}
-      <div style={{ position: 'relative', height: '100%', display: 'flex', gap: '1.5rem', padding: '1.25rem 2rem', overflow: 'visible' }}>
+      <div style={{ position: 'relative', height: '100%', display: 'flex', padding: '1.25rem 2rem', overflow: 'visible' }}>
         {/* Left: poster */}
         <div style={{ flexShrink: 0, width: '260px', alignSelf: 'flex-start', position: 'relative' }}>
           {posterUrl ? (
@@ -221,7 +222,7 @@ export default function DetailPage({ mediaId, mediaType, navigate, navFocused, o
             }} />
           ) : (
             <div style={{
-              width: '100%', aspectRatio: '2/3', borderRadius: '8px',
+              width: '100%', height: '390px', borderRadius: '8px',
               background: '#27272a',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               color: 'rgba(255,255,255,0.4)', fontSize: '0.5rem', padding: '1rem', textAlign: 'center',
@@ -231,15 +232,15 @@ export default function DetailPage({ mediaId, mediaType, navigate, navFocused, o
           )}
           {/* Quality badges on poster */}
           {(media.videoQuality === '4K' || media.hdr) && (
-            <div style={{ position: 'absolute', bottom: '-0.3rem', left: '0.4rem', display: 'flex', gap: '0.25rem' }}>
-              {media.videoQuality === '4K' && <span className="quality uhd">4K UHD</span>}
+            <div style={{ position: 'absolute', bottom: '-0.3rem', left: '0.4rem', display: 'flex' }}>
+              {media.videoQuality === '4K' && <span className="quality uhd" style={{ marginRight: '0.25rem' }}>4K UHD</span>}
               {media.hdr && <span className="quality hdr">HDR</span>}
             </div>
           )}
         </div>
 
         {/* Right: info */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, overflow: 'visible' }}>
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, marginLeft: '1.5rem', overflow: 'visible' }}>
           {/* Genre eyebrow */}
           {genreNames.length > 0 && (
             <div className="uppercase-eyebrow" style={{ marginBottom: '0.5rem' }}>
@@ -259,7 +260,7 @@ export default function DetailPage({ mediaId, mediaType, navigate, navFocused, o
           </h1>
 
           {/* Meta chips */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
+          <div className="chip-row" style={{ marginBottom: '0.35rem' }}>
             {media.voteAverage != null && media.voteAverage > 0 && (
               <span className="chip gold">★ {media.voteAverage.toFixed(1)}</span>
             )}
@@ -293,7 +294,7 @@ export default function DetailPage({ mediaId, mediaType, navigate, navFocused, o
             const director = media.cast.find((c) => c.role === 'director')?.person.name;
             const actors = media.cast.filter((c) => c.role === 'actor').slice(0, 3).map((c) => c.person.name);
             return (
-              <div style={{ marginBottom: '1rem', display: 'flex', gap: '1.5rem' }}>
+              <div style={{ marginBottom: '1rem', display: 'flex' }}>
                 {director && (
                   <div>
                     <div className="uppercase-eyebrow" style={{ marginBottom: '0.2rem' }}>Réalisateur</div>
@@ -301,7 +302,7 @@ export default function DetailPage({ mediaId, mediaType, navigate, navFocused, o
                   </div>
                 )}
                 {actors.length > 0 && (
-                  <div>
+                  <div style={{ marginLeft: director ? '1.5rem' : 0 }}>
                     <div className="uppercase-eyebrow" style={{ marginBottom: '0.2rem' }}>Avec</div>
                     <div style={{ fontSize: '0.4rem', color: 'var(--text)' }}>{actors.join(', ')}</div>
                   </div>
@@ -310,15 +311,16 @@ export default function DetailPage({ mediaId, mediaType, navigate, navFocused, o
             );
           })()}
 
-          {/* Action buttons */}
-          <div style={{ display: 'flex', gap: '0.6rem', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
+          {/* Action buttons — marges droite/basse sur chaque bouton (pas de `gap` flex sur Chromium 53) */}
+          <div style={{ display: 'flex', marginBottom: '0.65rem', flexWrap: 'wrap' }}>
             {/* Primary play button */}
             <button
               data-focused={focused === 'play'}
               onFocus={() => setFocused('play')}
               onClick={() => activateButton('play')}
               style={{
-                display: 'flex', alignItems: 'center', gap: '0.31rem',
+                display: 'flex', alignItems: 'center',
+                marginRight: '0.6rem', marginBottom: '0.6rem',
                 background: focused === 'play' ? '#fff' : 'rgba(255,255,255,0.85)',
                 color: '#0a0a0e', border: 'none',
                 padding: '14px 26px', borderRadius: '4px',
@@ -329,7 +331,7 @@ export default function DetailPage({ mediaId, mediaType, navigate, navFocused, o
                 transition: 'all 0.15s ease',
               }}
             >
-              <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" style={{ marginRight: '0.31rem' }}>
                 <path d="M2 2 L10 6 L2 10 Z" />
               </svg>
               {mediaType === 'series' ? 'Choisir un épisode' : (movieProgressPct > 1 ? 'Reprendre' : 'Regarder')}
@@ -390,7 +392,7 @@ export default function DetailPage({ mediaId, mediaType, navigate, navFocused, o
               <div
                 ref={tabBarRef}
                 style={{
-                  display: 'inline-flex', gap: '3px', marginBottom: '0.75rem',
+                  display: 'inline-flex', marginBottom: '0.75rem',
                   overflowX: 'auto',
                   background: 'var(--bg-elevated)',
                   border: '1px solid var(--line-strong)',
@@ -409,6 +411,7 @@ export default function DetailPage({ mediaId, mediaType, navigate, navFocused, o
                       data-focused={isFocused}
                       onClick={() => { setActiveSeasonIdx(idx); setFocused({ zone: 'tab', idx }); }}
                       style={{
+                        marginLeft: idx > 0 ? '3px' : 0,
                         padding: '6px 14px', borderRadius: '3px',
                         background: isActive ? 'var(--accent)' : 'transparent',
                         border: 'none',
@@ -436,7 +439,7 @@ export default function DetailPage({ mediaId, mediaType, navigate, navFocused, o
               <div
                 ref={episodeListRef}
                 style={{
-                  display: 'flex', gap: '12px',
+                  display: 'flex',
                   overflowX: 'auto', paddingBottom: '0.5rem',
                   flex: 1, alignContent: 'flex-start',
                 }}
@@ -448,7 +451,7 @@ export default function DetailPage({ mediaId, mediaType, navigate, navFocused, o
                   const epPct = watchProgress.pct(mediaId, ep.id);
                   const epTitle = ep.name || ep.title || '';
                   return (
-                    <div key={ep.id} ref={isFocused || isWatchedFocused ? focusedEpisodeRef : undefined} style={{ width: '320px', flexShrink: 0 }}>
+                    <div key={ep.id} ref={isFocused || isWatchedFocused ? focusedEpisodeRef : undefined} style={{ width: '320px', flexShrink: 0, marginLeft: idx > 0 ? '12px' : 0 }}>
                       <div
                         data-focused={isFocused}
                         onClick={() => playEpisode(ep)}

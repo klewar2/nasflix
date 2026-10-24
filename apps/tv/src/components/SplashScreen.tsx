@@ -44,7 +44,7 @@ export default function SplashScreen({ onDone }: Props) {
 
       {/* Main content */}
       <div style={{
-        display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.125rem', zIndex: 2,
+        display: 'flex', flexDirection: 'column', alignItems: 'center', zIndex: 2,
         opacity: phase === 'in' ? 0 : 1,
         transform: phase === 'in' ? 'scale(0.92)' : 'scale(1)',
         transition: 'opacity 0.5s ease, transform 0.5s ease',
@@ -59,7 +59,7 @@ export default function SplashScreen({ onDone }: Props) {
           <path d="M16 13 L28 20 L16 27 Z" fill="#0c0c10" />
         </svg>
 
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.375rem' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginTop: '1.125rem' }}>
           <div className="uppercase-eyebrow" style={{ fontSize: '0.44rem', letterSpacing: '0.32em', color: 'rgba(255,255,255,0.45)' }}>
             Cinéclub privé
           </div>
@@ -68,7 +68,7 @@ export default function SplashScreen({ onDone }: Props) {
           <div style={{
             width: '8.75rem', height: '2px',
             background: 'rgba(255,255,255,0.08)', borderRadius: '2px',
-            overflow: 'hidden', marginTop: '0.25rem',
+            overflow: 'hidden', marginTop: '0.625rem',
           }}>
             <div style={{
               width: '38%', height: '100%',
@@ -80,7 +80,7 @@ export default function SplashScreen({ onDone }: Props) {
 
           <div style={{
             fontFamily: 'var(--mono)', fontSize: '0.375rem',
-            color: 'rgba(255,255,255,0.3)', marginTop: '0.125rem',
+            color: 'rgba(255,255,255,0.3)', marginTop: '0.5rem',
           }}>
             Connexion au NAS…
           </div>
