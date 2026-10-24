@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';
+import { KEY } from './hooks/useRemoteKeys';
 import './tv.css';
 
 // ── BACK key: History API approach (webOS recommended) ───────────────────
@@ -13,11 +14,18 @@ import './tv.css';
 history.pushState(null, '');
 window.addEventListener('popstate', () => {
   history.pushState(null, ''); // re-push → prevents system exit dialog
-  // Dispatch synthetic BACK keydown so useRemoteKeys handlers fire
-  document.dispatchEvent(new KeyboardEvent('keydown', {
-    keyCode: 461, which: 461, bubbles: true, cancelable: true,
-  }));
+  dispatchBackKey();
 });
+
+/** keydown(461) synthétique, pour que les handlers useRemoteKeys traitent BACK. */
+function dispatchBackKey() {
+  const e = new KeyboardEvent('keydown', { bubbles: true, cancelable: true });
+  // Chromium 53 (webOS 4.x) ignore keyCode/which passés au constructeur : ils
+  // restent à 0 et aucun handler ne reconnaît BACK. On les force sur l'instance.
+  Object.defineProperty(e, 'keyCode', { get: () => KEY.BACK });
+  Object.defineProperty(e, 'which', { get: () => KEY.BACK });
+  document.dispatchEvent(e);
+}
 
 // Fallback: also block raw keydown for older webOS versions that send keyCode directly
 document.addEventListener('keydown', (e) => {
