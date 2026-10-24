@@ -5,7 +5,7 @@ import CollectionPicker from '../components/CollectionPicker';
 import { KEY, useRemoteKeys } from '../hooks/useRemoteKeys';
 import { watchProgress } from '../lib/progress';
 import type { Screen } from '../App';
-import { scrollIntoView } from '../lib/scroll';
+import { scrollIntoView, scrollTo } from '../lib/scroll';
 
 interface Props {
   mediaId: number;
@@ -44,6 +44,7 @@ export default function DetailPage({ mediaId, mediaType, navigate, navFocused, o
   const [activeSeasonIdx, setActiveSeasonIdx] = useState(0);
   const [listsOpen, setListsOpen] = useState(false);
   const queryClient = useQueryClient();
+  const contentRef = useRef<HTMLDivElement>(null);
   const episodeListRef = useRef<HTMLDivElement>(null);
   const focusedEpisodeRef = useRef<HTMLDivElement>(null);
   const tabBarRef = useRef<HTMLDivElement>(null);
@@ -174,6 +175,10 @@ export default function DetailPage({ mediaId, mediaType, navigate, navFocused, o
 
   // Auto-scroll focused episode / tab into view
   useEffect(() => {
+    // Retour sur la rangée de boutons : on remonte en haut de la fiche
+    if (typeof focused === 'string') {
+      scrollTo(contentRef.current, { top: 0, behavior: 'smooth' });
+    }
     if (typeof focused === 'object' && (focused.zone === 'episode' || focused.zone === 'epWatched') && focusedEpisodeRef.current && episodeListRef.current) {
       scrollIntoView(focusedEpisodeRef.current, { block: 'nearest', inline: 'nearest', behavior: 'smooth' });
     }
@@ -210,8 +215,8 @@ export default function DetailPage({ mediaId, mediaType, navigate, navFocused, o
       {/* Background fill below backdrop */}
       <div style={{ position: 'absolute', top: '720px', left: 0, right: 0, bottom: 0, background: 'var(--bg-deep)' }} />
 
-      {/* Content */}
-      <div style={{ position: 'relative', height: '100%', display: 'flex', padding: '1.25rem 2rem', overflow: 'visible' }}>
+      {/* Content — défile verticalement : sur une série, les épisodes ne tiennent pas sous les infos */}
+      <div ref={contentRef} style={{ position: 'relative', height: '100%', display: 'flex', padding: '1.25rem 2rem', overflowY: 'auto' }}>
         {/* Left: poster */}
         <div style={{ flexShrink: 0, width: '260px', alignSelf: 'flex-start', position: 'relative' }}>
           {posterUrl ? (
@@ -240,7 +245,8 @@ export default function DetailPage({ mediaId, mediaType, navigate, navFocused, o
         </div>
 
         {/* Right: info */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, marginLeft: '1.5rem', overflow: 'visible' }}>
+        {/* Hauteur du contenu (flex-start) : étirée à la hauteur de l'écran, la colonne écrasait le carrousel d'épisodes */}
+        <div style={{ flex: 1, alignSelf: 'flex-start', display: 'flex', flexDirection: 'column', minWidth: 0, marginLeft: '1.5rem' }}>
           {/* Genre eyebrow */}
           {genreNames.length > 0 && (
             <div className="uppercase-eyebrow" style={{ marginBottom: '0.5rem' }}>
@@ -387,7 +393,7 @@ export default function DetailPage({ mediaId, mediaType, navigate, navFocused, o
 
           {/* Season tabs + episode carousel */}
           {hasTabs && (
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
               {/* Season tab bar — pill container */}
               <div
                 ref={tabBarRef}
@@ -440,8 +446,7 @@ export default function DetailPage({ mediaId, mediaType, navigate, navFocused, o
                 ref={episodeListRef}
                 style={{
                   display: 'flex',
-                  overflowX: 'auto', paddingBottom: '0.5rem',
-                  flex: 1, alignContent: 'flex-start',
+                  overflowX: 'auto',
                 }}
               >
                 {episodes.map((ep, idx) => {
@@ -451,7 +456,7 @@ export default function DetailPage({ mediaId, mediaType, navigate, navFocused, o
                   const epPct = watchProgress.pct(mediaId, ep.id);
                   const epTitle = ep.name || ep.title || '';
                   return (
-                    <div key={ep.id} ref={isFocused || isWatchedFocused ? focusedEpisodeRef : undefined} style={{ width: '320px', flexShrink: 0, marginLeft: idx > 0 ? '12px' : 0 }}>
+                    <div key={ep.id} ref={isFocused || isWatchedFocused ? focusedEpisodeRef : undefined} style={{ width: '320px', flexShrink: 0, marginLeft: idx > 0 ? '12px' : 0, paddingBottom: '0.5rem' }}>
                       <div
                         data-focused={isFocused}
                         onClick={() => playEpisode(ep)}
