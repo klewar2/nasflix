@@ -211,6 +211,8 @@ model Media {
   jobs          Job[]
   collectionItems CollectionItem[]
   watchedBy     WatchedMedia[]
+  subtitles     SubtitleCache[]
+  subtitleImages SubtitleImageCache[]
 
   @@unique([cineClubId, nasPath])
   @@index([cineClubId, type])
@@ -291,6 +293,8 @@ model Episode {
   season        Season    @relation(fields: [seasonId], references: [id], onDelete: Cascade)
   jobs          Job[]
   watchedBy     WatchedEpisode[]
+  subtitles     SubtitleCache[]
+  subtitleImages SubtitleImageCache[]
 
   @@unique([seasonId, episodeNumber])
 }
@@ -305,6 +309,8 @@ model SubtitleCache {
   codec      String
   vttContent String   @db.Text
   createdAt  DateTime @default(now())
+  media      Media?   @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  episode    Episode? @relation(fields: [episodeId], references: [id], onDelete: Cascade)
 
   @@index([mediaId])
   @@index([episodeId])
@@ -321,6 +327,8 @@ model SubtitleImageCache {
   codec     String
   data      Bytes
   createdAt DateTime @default(now())
+  media     Media?   @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  episode   Episode? @relation(fields: [episodeId], references: [id], onDelete: Cascade)
 
   @@index([mediaId])
   @@index([episodeId])
