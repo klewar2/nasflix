@@ -152,8 +152,8 @@ export class NasController {
     @Req() req: { user: JwtPayload },
   ) {
     if (!req.user.cineClubId) throw new ForbiddenException('Aucun CineClub sélectionné');
-    const data = await this.nasService.getNasImageSubtitleDataForEpisode(episodeId, trackIdx, req.user.cineClubId);
-    return new StreamableFile(data, { type: 'application/octet-stream', length: data.length });
+    const file = await this.nasService.getNasImageSubtitleDataForEpisode(episodeId, trackIdx, req.user.sub, req.user.cineClubId);
+    return new StreamableFile(file.stream, { type: 'application/octet-stream', length: file.length });
   }
 
   @Get('subtitles/:mediaId/image/:trackIdx')
@@ -175,8 +175,8 @@ export class NasController {
     @Req() req: { user: JwtPayload },
   ) {
     if (!req.user.cineClubId) throw new ForbiddenException('Aucun CineClub sélectionné');
-    const data = await this.nasService.getNasImageSubtitleDataForMedia(mediaId, trackIdx, req.user.cineClubId);
-    return new StreamableFile(data, { type: 'application/octet-stream', length: data.length });
+    const file = await this.nasService.getNasImageSubtitleDataForMedia(mediaId, trackIdx, req.user.sub, req.user.cineClubId);
+    return new StreamableFile(file.stream, { type: 'application/octet-stream', length: file.length });
   }
 
   // ── Track probing ──────────────────────────────────────────────────────────

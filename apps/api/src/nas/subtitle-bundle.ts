@@ -1,10 +1,27 @@
 // Extraction groupée des sous-titres : une seule passe FFmpeg sur le NAS écrit chaque piste
-// dans un fichier temporaire, puis le script les restitue sur stdout, chacune précédée d'un
-// en-tête « marqueur index taille ». Le découpage par taille (et non par marqueur) rend le
-// protocole sûr pour le binaire (PGS .sup). Évite de relire (démuxer) tout le fichier une
-// fois par piste.
+// dans un fichier. Les pistes texte (VTT, ~100 Ko) sont restituées sur stdout, chacune précédée
+// d'un en-tête « marqueur index taille » (découpage par taille : sûr même si le contenu contient
+// le marqueur). Les pistes PGS (.sup, plusieurs dizaines de Mo) RESTENT sur le NAS, dans un
+// dossier `.nasflix-subs` à côté de la vidéo : seule une ligne « marqueur index taille » remonte.
+// Ni la RAM de l'API ni Postgres ne voient plus ces binaires (cf. facture Railway).
+// Évite aussi de relire (démuxer) tout le fichier une fois par piste.
 
 export const SUBTITLE_BUNDLE_MARKER = '@@NASFLIX_TRACK';
+/** Ligne « .sup écrit sur le NAS » : `@@NASFLIX_SIDECAR <index> <octets>` (pas de contenu). */
+export const SUBTITLE_SIDECAR_MARKER = '@@NASFLIX_SIDECAR';
+/** Dossier des .sup, à côté de la vidéo (point : ignoré par le scan, extension non vidéo de toute façon). */
+export const SUBTITLE_SIDECAR_DIR = '.nasflix-subs';
+
+/**
+ * Chemin File Station du .sup d'une piste, à partir du chemin de la vidéo (déjà normalisé :
+ * `/video/…`, sans `/volumeN`). Même convention que le script : `<dossier>/.nasflix-subs/<fichier>.<index>.sup`.
+ */
+export function sidecarFileStationPath(videoFsPath: string, trackIdx: number): string {
+  const slash = videoFsPath.lastIndexOf('/');
+  const dir = slash > 0 ? videoFsPath.slice(0, slash) : '';
+  const base = videoFsPath.slice(slash + 1);
+  return `${dir}/${SUBTITLE_SIDECAR_DIR}/${base}.${trackIdx}.sup`;
+}
 
 // Sous-titres texte (convertibles en WebVTT) vs image (PGS/VOBSUB → OCR requis).
 // Même liste que apps/tv/src/hooks/utils.ts.
@@ -48,7 +65,7 @@ const OUTPUT_ARGS: Record<BundleFormat, string> = {
 export function buildFfmpegWithReadProgress(ffmpegArgs: string, opts: { lowPriority?: boolean } = {}): string[] {
   return [
     'PID=""',
-    `trap '[ -n "$PID" ] && kill "$PID" 2>/dev/null; [ -n "$TMP" ] && rm -rf "$TMP"' EXIT HUP INT TERM PIPE`,
+    `trap '[ -n "$PID" ] && kill "$PID" 2>/dev/null; [ -n "$TMP" ] && rm -rf "$TMP"; [ -n "$PART" ] && rm -rf "$PART"' EXIT HUP INT TERM PIPE`,
     opts.lowPriority
       ? 'LOW=""; command -v nice >/dev/null 2>&1 && LOW="nice -n 19"; command -v ionice >/dev/null 2>&1 && LOW="$LOW ionice -c2 -n7"'
       : 'LOW=""',
@@ -67,25 +84,38 @@ export function buildFfmpegWithReadProgress(ffmpegArgs: string, opts: { lowPrior
  * Le code de sortie est celui de FFmpeg : si une seule piste échoue, FFmpeg s'arrête et on ne
  * renvoie rien (jamais de sous-titre tronqué en cache) — l'extraction à la demande prend alors
  * le relais piste par piste.
+ * - VTT : écrit dans `$TMP` puis restitué sur stdout ;
+ * - .sup : écrit dans un dossier temporaire de `.nasflix-subs` (même volume que la destination),
+ *   puis renommé atomiquement s'il commence bien par le magic « PG » ; seule sa taille remonte.
+ * `lowPriority` (défaut) : pré-extraction ; à la demande l'utilisateur attend → priorité normale.
  */
-export function buildBundleExtractionScript(tracks: BundleTrack[]): string[] {
-  const file = (t: BundleTrack) => `"$TMP/${t.idx}.${t.format}"`;
+export function buildBundleExtractionScript(tracks: BundleTrack[], opts: { lowPriority?: boolean } = {}): string[] {
+  const vttTracks = tracks.filter((t) => t.format === 'vtt');
+  const supTracks = tracks.filter((t) => t.format === 'sup');
+  const file = (t: BundleTrack) => (t.format === 'sup' ? `"$PART/${t.idx}.sup"` : `"$TMP/${t.idx}.vtt"`);
+  const sidecar = (t: BundleTrack) => `"$SUBDIR/$B.${t.idx}.sup"`;
   const maps = tracks
     .map((t) => `-map 0:s:${t.idx} ${OUTPUT_ARGS[t.format]} ${file(t)}`)
     .join(' ');
-  const dump = tracks
-    .map((t) => `printf '${SUBTITLE_BUNDLE_MARKER} ${t.idx} %s\\n' "$(wc -c < ${file(t)})"; cat ${file(t)}`)
-    .join('; ');
+  const setup = ['TMP=$(mktemp -d) || exit 44'];
+  if (supTracks.length > 0) {
+    setup.push(
+      `SUBDIR="\${F%/*}/${SUBTITLE_SIDECAR_DIR}"; B="\${F##*/}"`,
+      '{ mkdir -p "$SUBDIR" && chmod 755 "$SUBDIR"; } || { echo NOSIDECARDIR >&2; exit 45; }',
+      'PART=$(mktemp -d "$SUBDIR/.part.XXXXXX") || { echo NOSIDECARDIR >&2; exit 45; }',
+    );
+  }
+  const dumpVtt = vttTracks.map((t) =>
+    `printf '${SUBTITLE_BUNDLE_MARKER} ${t.idx} %s\\n' "$(wc -c < ${file(t)})"; cat ${file(t)}`);
+  const keepSup = supTracks.map((t) =>
+    `if [ "$(head -c 2 ${file(t)} 2>/dev/null)" = "PG" ] && mv -f ${file(t)} ${sidecar(t)} && chmod 644 ${sidecar(t)}; `
+    + `then printf '\\n${SUBTITLE_SIDECAR_MARKER} ${t.idx} %s\\n' "$(wc -c < ${sidecar(t)})"; fi`);
   return [
-    'TMP=$(mktemp -d) || exit 44',
-    ...buildFfmpegWithReadProgress(maps, { lowPriority: true }),
-    dump,
+    ...setup,
+    ...buildFfmpegWithReadProgress(maps, { lowPriority: opts.lowPriority ?? true }),
+    ...dumpVtt,
+    ...keepSup,
   ];
-}
-
-/** Extraction d'une seule piste vers stdout (à la demande : priorité normale, l'utilisateur attend). */
-export function buildSingleTrackExtractionScript(track: BundleTrack): string[] {
-  return buildFfmpegWithReadProgress(`-map 0:s:${track.idx} ${OUTPUT_ARGS[track.format]} pipe:1`);
 }
 
 /**
@@ -131,4 +161,15 @@ export function parseSubtitleBundle(stdout: Buffer): Map<number, Buffer> {
     pos = dataStart + size;
   }
   return tracks;
+}
+
+/** Index → taille (octets) des .sup laissés sur le NAS par le script ci-dessus. */
+export function parseSidecarSizes(stdout: Buffer): Map<number, number> {
+  const sizes = new Map<number, number>();
+  const re = new RegExp(`^${SUBTITLE_SIDECAR_MARKER} (\\d+) +(\\d+)\\r?$`, 'gm');
+  for (const m of stdout.toString('latin1').matchAll(re)) {
+    const size = Number(m[2]);
+    if (size > 2) sizes.set(Number(m[1]), size);
+  }
+  return sizes;
 }
