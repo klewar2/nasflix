@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildBundleExtractionScript, buildSingleTrackExtractionScript, isPgsData, isPgsSubtitleCodec, isTextSubtitleCodec,
-  parseExtractionProgress, parseSubtitleBundle, SUBTITLE_BUNDLE_MARKER,
+  buildBundleExtractionScript, isPgsData, isPgsSubtitleCodec, isTextSubtitleCodec, parseExtractionProgress,
+  parseSidecarSizes, parseSubtitleBundle, sidecarFileStationPath, SUBTITLE_BUNDLE_MARKER, SUBTITLE_SIDECAR_DIR,
+  SUBTITLE_SIDECAR_MARKER,
 } from './subtitle-bundle';
 
 describe('codecs', () => {
@@ -79,15 +80,32 @@ describe('buildBundleExtractionScript', () => {
   it('mappe chaque piste vers son propre fichier, au bon format', () => {
     const script = buildBundleExtractionScript([{ idx: 0, format: 'vtt' }, { idx: 3, format: 'sup' }]).join('\n');
     expect(script).toContain('-map 0:s:0 -c:s webvtt -f webvtt "$TMP/0.vtt"');
-    expect(script).toContain('-map 0:s:3 -c:s copy -f sup "$TMP/3.sup"');
-    expect(script).toContain(`printf '${SUBTITLE_BUNDLE_MARKER} 3 %s\\n' "$(wc -c < "$TMP/3.sup")"`);
+    expect(script).toContain('-map 0:s:3 -c:s copy -f sup "$PART/3.sup"');
+    expect(script).toContain(`printf '${SUBTITLE_BUNDLE_MARKER} 0 %s\\n' "$(wc -c < "$TMP/0.vtt")"; cat "$TMP/0.vtt"`);
+  });
+
+  it('laisse les .sup sur le NAS (.nasflix-subs à côté de la vidéo) et ne restitue que leur taille', () => {
+    const script = buildBundleExtractionScript([{ idx: 3, format: 'sup' }]).join('\n');
+    expect(script).toContain(`SUBDIR="\${F%/*}/${SUBTITLE_SIDECAR_DIR}"; B="\${F##*/}"`);
+    expect(script).toContain('PART=$(mktemp -d "$SUBDIR/.part.XXXXXX")');
+    expect(script).toContain('[ "$(head -c 2 "$PART/3.sup" 2>/dev/null)" = "PG" ] && mv -f "$PART/3.sup" "$SUBDIR/$B.3.sup"');
+    expect(script).toContain(`printf '\\n${SUBTITLE_SIDECAR_MARKER} 3 %s\\n' "$(wc -c < "$SUBDIR/$B.3.sup")"`);
+    expect(script).not.toContain('cat "$PART');
+    expect(script).toMatch(/trap '.*rm -rf "\$PART".*' EXIT/);
+  });
+
+  it("sans piste PGS, ne touche pas au dossier de la vidéo", () => {
+    const script = buildBundleExtractionScript([{ idx: 0, format: 'vtt' }]).join('\n');
+    expect(script).not.toContain('SUBDIR');
+    expect(script).not.toContain('mkdir');
   });
 
   it('abandonne sans rien restituer si FFmpeg échoue (pas de sous-titre tronqué)', () => {
-    const lines = buildBundleExtractionScript([{ idx: 0, format: 'vtt' }]);
+    const lines = buildBundleExtractionScript([{ idx: 0, format: 'vtt' }, { idx: 1, format: 'sup' }]);
     const exitLine = lines.indexOf('[ "$RC" -eq 0 ] || exit "$RC"');
     expect(exitLine).toBeGreaterThan(lines.findIndex((l) => l.includes('"$FF"')));
     expect(exitLine).toBeLessThan(lines.findIndex((l) => l.includes('cat "$TMP/0.vtt"')));
+    expect(exitLine).toBeLessThan(lines.findIndex((l) => l.includes('mv -f')));
   });
 
   it('pré-extraction en priorité basse, publie la position de lecture et tue FFmpeg si la session tombe', () => {
@@ -96,14 +114,33 @@ describe('buildBundleExtractionScript', () => {
     expect(script).toContain('/proc/$PID/fdinfo/');
     expect(script).toMatch(/trap '.*kill "\$PID".*' EXIT HUP INT TERM PIPE/);
   });
-});
 
-describe('buildSingleTrackExtractionScript', () => {
-  it('extrait une piste vers stdout, en priorité normale (l\'utilisateur attend)', () => {
-    const script = buildSingleTrackExtractionScript({ idx: 2, format: 'sup' }).join('\n');
-    expect(script).toContain('-map 0:s:2 -c:s copy -f sup pipe:1 &');
+  it("à la demande (l'utilisateur attend) : priorité normale", () => {
+    const script = buildBundleExtractionScript([{ idx: 2, format: 'sup' }], { lowPriority: false }).join('\n');
     expect(script).not.toContain('ionice');
     expect(script).toContain('readpos=');
+  });
+});
+
+describe('parseSidecarSizes', () => {
+  it('lit les tailles des .sup laissés sur le NAS, même après un VTT sans saut de ligne final', () => {
+    const out = Buffer.concat([
+      frame(0, 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nfin sans saut'),
+      Buffer.from(`\n${SUBTITLE_SIDECAR_MARKER} 2 123456\n\n${SUBTITLE_SIDECAR_MARKER} 5     789\n`),
+    ]);
+    expect([...parseSidecarSizes(out)]).toEqual([[2, 123456], [5, 789]]);
+    // Le découpage des VTT n'est pas perturbé
+    expect([...parseSubtitleBundle(out).keys()]).toEqual([0]);
+  });
+
+  it('ignore les tailles vides ou nulles (fichier absent)', () => {
+    expect(parseSidecarSizes(Buffer.from(`${SUBTITLE_SIDECAR_MARKER} 2 0\n${SUBTITLE_SIDECAR_MARKER} 3 \n`)).size).toBe(0);
+  });
+});
+
+describe('sidecarFileStationPath', () => {
+  it('place le .sup dans .nasflix-subs à côté de la vidéo', () => {
+    expect(sidecarFileStationPath('/video/Films/Mon Film (2020)/film.mkv', 4)).toBe('/video/Films/Mon Film (2020)/.nasflix-subs/film.mkv.4.sup');
   });
 });
 

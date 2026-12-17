@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, NotFoundException, UnauthorizedException, ForbiddenException, OnModuleInit } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, Injectable, Logger, NotFoundException, UnauthorizedException, ForbiddenException, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createSocket } from 'node:dgram';
 import { lookup } from 'node:dns/promises';
@@ -6,14 +6,15 @@ import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:
 import { spawn } from 'node:child_process';
 import * as https from 'node:https';
 import * as http from 'node:http';
+import { Readable } from 'node:stream';
 import { Client as SshClient } from 'ssh2';
 import { MediaType } from '@prisma/client';
 import { PrismaService } from '../common/prisma.service';
 import { CryptoService } from '../common/crypto.service';
 import { NasGateway } from './nas.gateway';
 import {
-  buildBundleExtractionScript, buildSingleTrackExtractionScript, isPgsData, isPgsSubtitleCodec, isTextSubtitleCodec,
-  parseExtractionProgress, parseSubtitleBundle,
+  buildBundleExtractionScript, isPgsSubtitleCodec, isTextSubtitleCodec,
+  parseExtractionProgress, parseSidecarSizes, parseSubtitleBundle, sidecarFileStationPath,
 } from './subtitle-bundle';
 import type { BundleFormat, BundleTrack } from './subtitle-bundle';
 
@@ -110,6 +111,18 @@ export interface NasImageSubtitleStatus {
   progressPercent?: number;
 }
 
+
+/** Pistes extraites en une passe : VTT restitués (index → contenu) et .sup laissés sur le NAS (index → octets). */
+export interface ExtractedBundle {
+  text: Map<number, Buffer>;
+  sidecars: Map<number, number>;
+}
+
+/** Fichier du NAS relayé en flux (jamais tamponné en entier). */
+export interface NasFileStream {
+  stream: Readable;
+  length: number;
+}
 
 export interface SynoFileInfo {
   path: string;
@@ -1318,23 +1331,26 @@ export class NasService implements OnModuleInit {
     durationSeconds: number,
     onProgress: (percent: number) => void,
     logKey?: string,
-  ): Promise<Map<number, Buffer>> {
+  ): Promise<ExtractedBundle> {
     const result = await this.execOnNas({
       cineClubId,
       nasPath,
       script: buildBundleExtractionScript(tracks),
       timeoutMs: NasService.NAS_FULL_READ_TIMEOUT_MS,
       onStderr: this.ffmpegProgressReporter(durationSeconds, onProgress, logKey),
-      // Plusieurs pistes PGS (quelques Mo à quelques dizaines de Mo chacune)
-      maxStdoutBytes: 400 * 1024 * 1024,
+      // Seuls les VTT transitent (les .sup restent sur le NAS) : quelques Mo au pire (ASS lourds)
+      maxStdoutBytes: 32 * 1024 * 1024,
     });
     if (result.code !== 0) {
       throw new Error(`FFmpeg NAS exit=${result.code} — stderr: ${result.stderr.replace(/\s+/g, ' ').slice(-300)}`);
     }
-    return parseSubtitleBundle(result.stdoutBuffer);
+    return { text: parseSubtitleBundle(result.stdoutBuffer), sidecars: parseSidecarSizes(result.stdoutBuffer) };
   }
 
-  /** Extraction d'une piste PGS telle quelle (.sup) en exécutant FFmpeg sur le NAS. */
+  /**
+   * Extraction d'une piste PGS telle quelle (.sup) en exécutant FFmpeg sur le NAS. Le fichier reste
+   * sur le NAS (`.nasflix-subs/` à côté de la vidéo) : renvoie seulement sa taille en octets.
+   */
   private async extractImageSubtitleTrackViaNasSsh(
     cineClubId: number,
     nasPath: string,
@@ -1342,19 +1358,38 @@ export class NasService implements OnModuleInit {
     durationSeconds: number,
     onProgress: (percent: number) => void,
     logKey?: string,
-  ): Promise<Buffer> {
+  ): Promise<number> {
     const result = await this.execOnNas({
       cineClubId,
       nasPath,
-      script: buildSingleTrackExtractionScript({ idx: trackIdx, format: 'sup' }),
+      // À la demande : l'utilisateur attend → priorité normale
+      script: buildBundleExtractionScript([{ idx: trackIdx, format: 'sup' }], { lowPriority: false }),
       timeoutMs: NasService.NAS_FULL_READ_TIMEOUT_MS,
       onStderr: this.ffmpegProgressReporter(durationSeconds, onProgress, logKey),
-      maxStdoutBytes: 200 * 1024 * 1024,
+      maxStdoutBytes: 1024 * 1024,
     });
-    if (result.code !== 0 || !isPgsData(result.stdoutBuffer)) {
+    const size = parseSidecarSizes(result.stdoutBuffer).get(trackIdx);
+    if (result.code !== 0 || size === undefined) {
       throw new Error(`FFmpeg NAS exit=${result.code} — stderr: ${result.stderr.replace(/\s+/g, ' ').slice(-300)}`);
     }
-    return result.stdoutBuffer;
+    return size;
+  }
+
+  /** Ligne SubtitleImageCache d'un .sup laissé sur le NAS (pas de binaire en base). */
+  private imageSubtitleRow(
+    filter: { mediaId?: number; episodeId?: number },
+    nasPath: string,
+    track: { index: number; language: string; codec: string },
+    sizeBytes: number,
+  ) {
+    return {
+      ...filter,
+      trackIdx: track.index,
+      language: track.language,
+      codec: track.codec,
+      nasFilePath: sidecarFileStationPath(this.normalizeFileStationPath(nasPath), track.index),
+      sizeBytes,
+    };
   }
 
   // Extraction en arrière-plan par média/piste : le endpoint répond immédiatement
@@ -1439,7 +1474,7 @@ export class NasService implements OnModuleInit {
       const nowCachedText = await this.cachedTrackIdx('vtt', filter);
       const textRows = missingText
         .filter((t) => !nowCachedText.has(t.index))
-        .map((t) => ({ t, vtt: extracted.get(t.index)?.toString('utf8').trim() ?? '' }))
+        .map((t) => ({ t, vtt: extracted.text.get(t.index)?.toString('utf8').trim() ?? '' }))
         .filter(({ vtt }) => vtt.startsWith('WEBVTT'))
         .map(({ t, vtt }) => ({ ...filter, trackIdx: t.index, language: t.language, title: t.title, codec: t.codec, vttContent: vtt }));
       if (textRows.length > 0) await this.prisma.subtitleCache.createMany({ data: textRows });
@@ -1447,10 +1482,9 @@ export class NasService implements OnModuleInit {
       const nowCachedPgs = await this.cachedTrackIdx('sup', filter);
       let pgsCount = 0;
       for (const t of missingPgs) {
-        const data = extracted.get(t.index);
-        if (!data || !isPgsData(data) || nowCachedPgs.has(t.index)) continue;
-        // Une ligne par requête : plusieurs Mo chacune
-        await this.prisma.subtitleImageCache.create({ data: { ...filter, trackIdx: t.index, language: t.language, codec: t.codec, data: new Uint8Array(data) } });
+        const size = extracted.sidecars.get(t.index);
+        if (size === undefined || nowCachedPgs.has(t.index)) continue;
+        await this.prisma.subtitleImageCache.create({ data: this.imageSubtitleRow(filter, source.nasPath, t, size) });
         pgsCount++;
       }
       this.logger.log(`[subtitles] pré-extraction ${key} : ${textRows.length + pgsCount}/${missing.length} piste(s) en cache`);
@@ -1687,12 +1721,12 @@ export class NasService implements OnModuleInit {
     const nasPath = source.nasPath;
 
     void (async () => {
-      const data = await this.extractImageSubtitleTrackViaNasSsh(
+      const size = await this.extractImageSubtitleTrackViaNasSsh(
         source.cineClubId, nasPath, trackIdx, source.durationSeconds, (p) => { entry.progressPercent = p; },
         `extraction PGS ${key}`,
       );
-      await this.prisma.subtitleImageCache.create({ data: { ...filter, trackIdx, language, codec, data: new Uint8Array(data) } });
-      this.logger.log(`[subtitles] PGS track ${trackIdx} (${language}, ${Math.round(data.length / 1024)} Ko) extracted & cached ${JSON.stringify(filter)}`);
+      await this.prisma.subtitleImageCache.create({ data: this.imageSubtitleRow(filter, nasPath, { index: trackIdx, language, codec }, size) });
+      this.logger.log(`[subtitles] PGS track ${trackIdx} (${language}, ${Math.round(size / 1024)} Ko) extracted on NAS ${JSON.stringify(filter)}`);
     })()
       .catch((err: Error & { code?: string }) => {
         const message = err?.message || err?.code || String(err);
@@ -1727,26 +1761,81 @@ export class NasService implements OnModuleInit {
     }, meta);
   }
 
-  /** Contenu .sup en cache (tenant vérifié) — 404 tant que l'extraction n'est pas terminée. */
-  async getNasImageSubtitleDataForMedia(mediaId: number, trackIdx: number, cineClubId: number): Promise<Uint8Array> {
+  /**
+   * Contenu .sup (tenant vérifié) — 404 tant que l'extraction n'est pas terminée. Relayé en flux
+   * depuis le NAS (File Station, session du membre) : jamais chargé en entier dans la RAM de l'API.
+   */
+  async getNasImageSubtitleDataForMedia(mediaId: number, trackIdx: number, userId: number, cineClubId: number): Promise<NasFileStream> {
     const media = await this.prisma.media.findFirst({ where: { id: mediaId, cineClubId }, select: { id: true } });
     if (!media) throw new NotFoundException('Média introuvable');
-    return this.getNasImageSubtitleData({ mediaId }, trackIdx);
+    return this.getNasImageSubtitleData({ mediaId }, trackIdx, userId, cineClubId);
   }
 
-  async getNasImageSubtitleDataForEpisode(episodeId: number, trackIdx: number, cineClubId: number): Promise<Uint8Array> {
+  async getNasImageSubtitleDataForEpisode(episodeId: number, trackIdx: number, userId: number, cineClubId: number): Promise<NasFileStream> {
     const episode = await this.prisma.episode.findFirst({
       where: { id: episodeId, season: { media: { cineClubId } } },
       select: { id: true },
     });
     if (!episode) throw new NotFoundException('Épisode introuvable');
-    return this.getNasImageSubtitleData({ episodeId }, trackIdx);
+    return this.getNasImageSubtitleData({ episodeId }, trackIdx, userId, cineClubId);
   }
 
-  private async getNasImageSubtitleData(filter: { mediaId?: number; episodeId?: number }, trackIdx: number): Promise<Uint8Array> {
-    const row = await this.prisma.subtitleImageCache.findFirst({ where: { ...filter, trackIdx }, select: { data: true } });
+  private async getNasImageSubtitleData(
+    filter: { mediaId?: number; episodeId?: number }, trackIdx: number, userId: number, cineClubId: number,
+  ): Promise<NasFileStream> {
+    const row = await this.prisma.subtitleImageCache.findFirst({
+      where: { ...filter, trackIdx },
+      select: { id: true, nasFilePath: true, sizeBytes: true },
+    });
     if (!row) throw new NotFoundException('Sous-titre image non extrait');
-    return row.data;
+    const file = await this.openNasSidecar(cineClubId, userId, row.nasFilePath);
+    if (!file) {
+      // .sup disparu du NAS (vidéo déplacée/remplacée, dossier nettoyé) : la ligne est périmée →
+      // supprimée, le prochain choix de la piste relance l'extraction.
+      await this.prisma.subtitleImageCache.deleteMany({ where: { id: row.id } });
+      this.logger.warn(`[subtitles] .sup introuvable sur le NAS (${row.nasFilePath}) — cache invalidé`);
+      throw new NotFoundException('Sous-titre image non extrait');
+    }
+    return { stream: file.stream, length: file.length ?? row.sizeBytes };
+  }
+
+  /**
+   * Ouvre un fichier du NAS en flux via File Station (session du membre, comme les URLs vidéo ;
+   * même client HTTP que le sondage FFmpeg : certificat auto-signé toléré). `null` si le fichier
+   * n'existe pas. Le corps est relayé morceau par morceau, sans tampon complet.
+   */
+  private async openNasSidecar(cineClubId: number, userId: number, fsPath: string): Promise<{ stream: Readable; length?: number } | null> {
+    const [member, club] = await Promise.all([
+      this.prisma.cineClubMember.findUnique({ where: { userId_cineClubId: { userId, cineClubId } } }),
+      this.prisma.cineClub.findUnique({ where: { id: cineClubId } }),
+    ]);
+    if (!member?.nasUsername || !member?.nasPassword) throw new UnauthorizedException('Credentials NAS non configurés');
+    if (!club?.nasBaseUrl) throw new BadRequestException('NAS non configuré');
+    const session = await this.getFileStationSession(club.nasBaseUrl, member.nasUsername, member.nasPassword);
+    const url = this.buildFileStationUrl(club.nasBaseUrl, fsPath, session.sid, 'download');
+
+    let res: import('node:http').IncomingMessage;
+    try {
+      res = await this.openNasFileStream(url, 30_000);
+    } catch (err) {
+      throw new BadGatewayException(`NAS injoignable : ${(err as Error)?.message ?? err}`);
+    }
+    // Erreur File Station : réponse JSON ({ success:false, error:{ code } }) au lieu du binaire.
+    // 408 = fichier inexistant (doc Synology FileStation).
+    if (String(res.headers['content-type'] ?? '').includes('json')) {
+      const chunks: Buffer[] = [];
+      for await (const chunk of res) {
+        chunks.push(chunk as Buffer);
+        if (chunks.length > 16) break; // une erreur JSON tient en quelques octets
+      }
+      res.destroy();
+      const body = Buffer.concat(chunks).toString('utf8');
+      if (/"code"\s*:\s*408\b/.test(body)) return null;
+      throw new BadGatewayException(`File Station : ${body.slice(0, 200)}`);
+    }
+    // La socket reste soumise au timeout d'inactivité de la requête (30 s sans données → coupée).
+    const length = Number(res.headers['content-length']);
+    return { stream: res, length: Number.isFinite(length) && length > 0 ? length : undefined };
   }
 
   async deleteFile(session: NasSession, path: string): Promise<void> {
