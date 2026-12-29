@@ -62,6 +62,11 @@ function shellEscape(s: string): string {
   return `'${s.replace(/'/g, `'\\''`)}'`;
 }
 
+/** Nom de fichier accepté par Windows/macOS/Linux, et sans « / » (il devient un segment d'URL). */
+function safeDownloadName(name: string): string {
+  return name.replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 interface SynoResponse<T = unknown> {
   success: boolean;
   data?: T;
@@ -116,6 +121,14 @@ export interface NasImageSubtitleStatus {
 export interface ExtractedBundle {
   text: Map<number, Buffer>;
   sidecars: Map<number, number>;
+}
+
+/** Zip d'une saison : `fields` à poster vers `url` (miroir de SeasonDownloadResponse dans @nasflix/shared). */
+export interface SeasonDownload {
+  url: string;
+  fields: Record<string, string>;
+  episodeCount: number;
+  missingCount: number;
 }
 
 /** Fichier du NAS relayé en flux (jamais tamponné en entier). */
@@ -417,10 +430,11 @@ export class NasService implements OnModuleInit {
    * URL FileStation.Download — doc Synology : exemple avec mode=%22open%22 (chaîne JSON).
    * Dupliquer sid + _sid : certains clients / DSM l’exigent (cf. communauté Synology).
    * @param synoOpenOrDownload stream → API mode "open" (MIME selon fichier) ; download → "download" (octet-stream).
+   * @param named ajoute le nom du fichier en fin de chemin (cf. fileStationDownloadPath) — téléchargements navigateur.
    */
-  private buildFileStationUrl(baseUrl: string, path: string, sid: string, synoOpenOrDownload: 'stream' | 'download'): string {
+  private buildFileStationUrl(baseUrl: string, path: string, sid: string, synoOpenOrDownload: 'stream' | 'download', named = false): string {
     const fsPath = this.normalizeFileStationPath(path);
-    const url = new URL('/webapi/entry.cgi', baseUrl);
+    const url = new URL(named ? this.fileStationDownloadPath(fsPath.split('/').pop() ?? '') : '/webapi/entry.cgi', baseUrl);
     url.searchParams.set('api', 'SYNO.FileStation.Download');
     url.searchParams.set('version', '2');
     url.searchParams.set('method', 'download');
@@ -430,6 +444,106 @@ export class NasService implements OnModuleInit {
     url.searchParams.set('_sid', sid);
     url.searchParams.set('sid', sid);
     return url.toString();
+  }
+
+  /**
+   * DSM renvoie « Content-Disposition: attachment; » SANS nom de fichier quand le User-Agent est
+   * Firefox, qui nomme alors le téléchargement d'après le dernier segment de l'URL (« entry.cgi »).
+   * DSM ignore ce qui suit entry.cgi/ : on y met le nom voulu.
+   */
+  private fileStationDownloadPath(filename: string): string {
+    return `/webapi/entry.cgi/${encodeURIComponent(safeDownloadName(filename))}`;
+  }
+
+  /** Fichiers réellement présents sur le NAS parmi `paths`, ou null si la session DSM n'est plus valide. */
+  private async filterExistingFiles(session: NasSession, paths: string[]): Promise<string[] | null> {
+    // POST : une saison entière de chemins dépasse la longueur d'URL admise par DSM (414 vers 8 Ko)
+    const response = await fetch(new URL('/webapi/entry.cgi', session.baseUrl), {
+      method: 'POST',
+      body: new URLSearchParams({
+        api: 'SYNO.FileStation.List',
+        version: '2',
+        method: 'getinfo',
+        path: JSON.stringify(paths),
+        additional: '["size"]',
+        _sid: session.sid,
+      }),
+      signal: AbortSignal.timeout(20000),
+    });
+    const result = await response.json() as SynoResponse<{ files: (SynoFileInfo & { code?: number })[] }>;
+    // 106 / 107 / 119 : session expirée, interrompue ou inconnue
+    if (!result.success && [106, 107, 119].includes(result.error?.code ?? 0)) return null;
+    if (!result.success) throw new BadGatewayException(`Le NAS a refusé la lecture des fichiers (code ${result.error?.code})`);
+    // Un fichier absent revient avec un `code` (408) et sans `additional`
+    const existing = new Set((result.data?.files ?? []).filter((f) => !f.code && f.additional).map((f) => f.path));
+    return paths.filter((p) => existing.has(p));
+  }
+
+  /**
+   * Zip de tous les épisodes d'une saison présents sur le NAS, généré à la volée par File Station :
+   * le navigateur le demande directement au NAS (formulaire POST), rien ne transite par Railway.
+   */
+  async getSeasonDownload(seasonId: number, userId: number, cineClubId: number): Promise<SeasonDownload> {
+    const [member, season, club] = await Promise.all([
+      this.prisma.cineClubMember.findUnique({ where: { userId_cineClubId: { userId, cineClubId } } }),
+      this.prisma.season.findFirst({
+        where: { id: seasonId, media: { cineClubId } },
+        select: {
+          seasonNumber: true,
+          media: { select: { titleVf: true, titleOriginal: true } },
+          episodes: {
+            where: { sourceType: 'NAS', nasPath: { not: null }, nasDeletedAt: null },
+            orderBy: { episodeNumber: 'asc' },
+            select: { nasPath: true },
+          },
+        },
+      }),
+      this.prisma.cineClub.findUnique({ where: { id: cineClubId } }),
+    ]);
+
+    if (!season) throw new NotFoundException('Saison introuvable');
+    if (!member?.nasUsername || !member?.nasPassword) {
+      // 400 et non 401 : le client web déconnecte l'utilisateur sur 401
+      throw new BadRequestException('Credentials NAS non configurés pour ce membre');
+    }
+    if (!club?.nasBaseUrl) throw new BadRequestException('NAS non configuré pour ce CineClub');
+
+    const paths = season.episodes.map((e) => this.normalizeFileStationPath(e.nasPath!));
+    if (paths.length === 0) throw new NotFoundException('Aucun épisode de cette saison sur le NAS');
+
+    // Un seul fichier manquant fait échouer tout le zip (404 DSM) : on ne garde que les présents.
+    let session = await this.getFileStationSession(club.nasBaseUrl, member.nasUsername, member.nasPassword);
+    let existing = await this.filterExistingFiles(session, paths);
+    if (!existing) {
+      this.fileStationSidByKey.delete(this.fileStationSessionKey(club.nasBaseUrl, member.nasUsername));
+      session = await this.getFileStationSession(club.nasBaseUrl, member.nasUsername, member.nasPassword);
+      existing = await this.filterExistingFiles(session, paths);
+    }
+    if (!existing) throw new BadGatewayException('Session NAS refusée');
+    if (existing.length === 0) throw new NotFoundException('Aucun épisode de cette saison sur le NAS');
+
+    const title = season.media.titleVf || season.media.titleOriginal;
+    // Pour un fichier unique, DSM renvoie la vidéo telle quelle, pas un zip : garder son vrai nom.
+    const filename = existing.length === 1
+      ? existing[0].split('/').pop()!
+      : safeDownloadName(`${title} - Saison ${String(season.seasonNumber).padStart(2, '0')}.zip`);
+
+    return {
+      url: new URL(this.fileStationDownloadPath(filename), club.nasBaseUrl).toString(),
+      fields: {
+        api: 'SYNO.FileStation.Download',
+        version: '2',
+        method: 'download',
+        path: JSON.stringify(existing),
+        mode: JSON.stringify('download'),
+        // Nom du zip dans Content-Disposition (sinon « <premier épisode>.mkv.zip »)
+        dlname: JSON.stringify(filename),
+        _sid: session.sid,
+        sid: session.sid,
+      },
+      episodeCount: existing.length,
+      missingCount: paths.length - existing.length,
+    };
   }
 
   async getStreamUrl(
@@ -486,7 +600,7 @@ export class NasService implements OnModuleInit {
     if (mode === 'stream') this.logger.log(`[Stream #${mediaId}] NAS direct-play (FileStation open)`);
     return {
       // stream (TV) → mode=open (direct play) ; download → mode=download (fichier brut + Content-Disposition)
-      nasUrl: this.buildFileStationUrl(club.nasBaseUrl, media.nasPath, session.sid, mode),
+      nasUrl: this.buildFileStationUrl(club.nasBaseUrl, media.nasPath, session.sid, mode, mode === 'download'),
       durationSeconds,
       isHls: false,
       sourceType: 'NAS',
@@ -549,7 +663,7 @@ export class NasService implements OnModuleInit {
     const session = await this.getFileStationSession(club.nasBaseUrl, member.nasUsername, member.nasPassword);
     if (mode === 'stream') this.logger.log(`[Stream ep#${episodeId}] NAS direct-play (FileStation open)`);
     return {
-      nasUrl: this.buildFileStationUrl(club.nasBaseUrl, episode.nasPath, session.sid, mode),
+      nasUrl: this.buildFileStationUrl(club.nasBaseUrl, episode.nasPath, session.sid, mode, mode === 'download'),
       durationSeconds,
       isHls: false,
       sourceType: 'NAS',

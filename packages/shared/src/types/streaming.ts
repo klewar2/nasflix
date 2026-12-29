@@ -11,6 +11,16 @@ export interface StreamUrlResponse {
   jellyfinApiToken?: string;
 }
 
+/** Zip d'une saison : `fields` à poster vers `url` (File Station du NAS, en direct). */
+export interface SeasonDownloadResponse {
+  url: string;
+  fields: Record<string, string>;
+  /** Épisodes inclus. */
+  episodeCount: number;
+  /** Épisodes connus du catalogue mais absents du NAS, donc exclus. */
+  missingCount: number;
+}
+
 export interface MediaAudioTrack {
   index: number;
   language: string;

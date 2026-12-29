@@ -219,6 +219,18 @@ export class NasController {
   // - stream (app TV uniquement, source NAS) → FileStation mode=open (direct play)
   // - download (web) → FileStation mode=download / Jellyfin /Items/…/Download
 
+  /** Zip d'une saison : le web poste `fields` vers `url` (File Station), en direct. */
+  @Get('download/season/:seasonId')
+  async getSeasonDownload(
+    @Param('seasonId', ParseIntPipe) seasonId: number,
+    @Req() req: { user: JwtPayload },
+  ) {
+    if (!req.user.cineClubId) throw new ForbiddenException('Aucun CineClub sélectionné');
+    const download = await this.nasService.getSeasonDownload(seasonId, req.user.sub, req.user.cineClubId);
+    this.logger.log(`[download] seasonId=${seasonId} → ${download.episodeCount} épisode(s), ${download.missingCount} absent(s) → direct ${new URL(download.url).host}`);
+    return download;
+  }
+
   @Get('stream/episode/:episodeId')
   async getEpisodeStreamUrl(
     @Param('episodeId', ParseIntPipe) episodeId: number,

@@ -1,4 +1,4 @@
-import type { PaginatedResponse, AuthTokens, GenreResponse, HealthResponse, JobKind, JobResponse, JobSource, JobStatus, LoginResponse, MediaDetailResponse, MediaResponse, MediaType, RadarrLibraryItem, SonarrLibraryItem, StreamUrlResponse, SyncLogResponse, SyncStatus, UserResponse, CineClubResponse, CineClubMemberResponse, RecommendationResponse, RecommendationType, FeedbackVote, NasStatusResponse, CollectionSummary, CollectionDetailResponse, MediaWatchedResponse } from '@nasflix/shared';
+import type { PaginatedResponse, AuthTokens, GenreResponse, HealthResponse, JobKind, JobResponse, JobSource, JobStatus, LoginResponse, MediaDetailResponse, MediaResponse, MediaType, RadarrLibraryItem, SeasonDownloadResponse, SonarrLibraryItem, StreamUrlResponse, SyncLogResponse, SyncStatus, UserResponse, CineClubResponse, CineClubMemberResponse, RecommendationResponse, RecommendationType, FeedbackVote, NasStatusResponse, CollectionSummary, CollectionDetailResponse, MediaWatchedResponse } from '@nasflix/shared';
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
@@ -324,6 +324,10 @@ class ApiClient {
 
   getEpisodeDownloadUrl(episodeId: number) {
     return this.fetch<StreamUrlResponse>(`/nas/stream/episode/${episodeId}?mode=download&client=web`);
+  }
+
+  getSeasonDownload(seasonId: number) {
+    return this.fetch<SeasonDownloadResponse>(`/nas/download/season/${seasonId}`);
   }
 
   // Health

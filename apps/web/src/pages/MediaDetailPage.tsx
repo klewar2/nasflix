@@ -21,6 +21,8 @@ type SeasonsSectionProps = {
   nasOnline: boolean;
   loadingId: string | null;
   handleDownload: (fetchUrl: () => Promise<{ url: string }>, filename: string, key: string) => void;
+  onDownloadSeason: (seasonId: number) => void;
+  seasonDownloadMessage: { seasonId: number; text: string } | null;
   onDeleteEpisode: (episodeId: number) => void;
   deletingEpisodeId: number | null;
   watchedEpisodeIds: Set<number>;
@@ -29,9 +31,31 @@ type SeasonsSectionProps = {
 };
 
 const isEpOnNas = (ep: EpisodeResponse) => !!ep.nasPath && !ep.nasDeletedAt;
+// Le zip est fabriqué par le NAS : les épisodes encore sur la seedbox n'y figurent pas
+const isEpZippable = (ep: EpisodeResponse) => isEpOnNas(ep) && ep.sourceType !== 'SEEDBOX';
 const isEpAvailable = (ep: EpisodeResponse) => isEpOnNas(ep) || !!ep.jellyfinItemId;
 
-function SeasonsSection({ media, mediaTitle, isMember, isAdmin, nasOnline, loadingId, handleDownload, onDeleteEpisode, deletingEpisodeId, watchedEpisodeIds, onToggleEpisodeWatched, togglingEpisodeId }: SeasonsSectionProps) {
+/**
+ * Téléchargement par formulaire POST : la liste des épisodes d'une saison est trop longue pour une URL.
+ * La réponse étant une pièce jointe, la page reste affichée.
+ */
+function postDownload(url: string, fields: Record<string, string>) {
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = url;
+  for (const [name, value] of Object.entries(fields)) {
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = name;
+    input.value = value;
+    form.append(input);
+  }
+  document.body.append(form);
+  form.submit();
+  form.remove();
+}
+
+function SeasonsSection({ media, mediaTitle, isMember, isAdmin, nasOnline, loadingId, handleDownload, onDownloadSeason, seasonDownloadMessage, onDeleteEpisode, deletingEpisodeId, watchedEpisodeIds, onToggleEpisodeWatched, togglingEpisodeId }: SeasonsSectionProps) {
   // Sort seasons descending, keep only seasons that have at least one available episode
   const sortedSeasons = [...(media.seasons ?? [])]
     .sort((a, b) => b.seasonNumber - a.seasonNumber)
@@ -40,6 +64,10 @@ function SeasonsSection({ media, mediaTitle, isMember, isAdmin, nasOnline, loadi
   const activeSeason = sortedSeasons.find((s) => s.id === activeSeasonId) ?? sortedSeasons[0];
 
   if (!activeSeason) return null;
+
+  const availableCount = activeSeason.episodes.filter(isEpAvailable).length;
+  const zipCount = activeSeason.episodes.filter(isEpZippable).length;
+  const seasonKey = `dl-season-${activeSeason.id}`;
 
   return (
     <section className="mt-10">
@@ -87,7 +115,29 @@ function SeasonsSection({ media, mediaTitle, isMember, isAdmin, nasOnline, loadi
               <p className="text-xs text-zinc-400 mt-2 max-w-2xl leading-relaxed">{activeSeason.overview}</p>
             )}
           </div>
+          {/* Un seul épisode : son bouton de téléchargement suffit (DSM ne ferait pas de zip) */}
+          {isMember && zipCount > 1 && (
+            <button
+              disabled={!nasOnline || loadingId === seasonKey}
+              onClick={() => onDownloadSeason(activeSeason.id)}
+              className="flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer text-white text-sm transition-colors border border-zinc-700 flex-shrink-0 self-start"
+              title={
+                !nasOnline ? 'NAS hors ligne'
+                  : zipCount < availableCount ? `Zip des ${zipCount} épisodes présents sur le NAS — les autres sont sur la seedbox et se téléchargent un par un`
+                    : `Télécharger les ${zipCount} épisodes en un seul zip`
+              }
+            >
+              {loadingId === seasonKey ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+              <span className="hidden sm:inline">Télécharger la saison</span>
+              <span className="text-xs text-zinc-400">
+                {zipCount < availableCount ? `${zipCount}/${availableCount} ép.` : `${zipCount} ép.`}
+              </span>
+            </button>
+          )}
         </div>
+        {seasonDownloadMessage?.seasonId === activeSeason.id && (
+          <p className="text-xs text-amber-400 mb-3" role="status">{seasonDownloadMessage.text}</p>
+        )}
 
         {activeSeason.episodes?.some(isEpAvailable) ? (
           <div className="space-y-1">
@@ -174,6 +224,7 @@ export default function MediaDetailPage() {
 
   const [copied, setCopied] = useState(false);
   const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [seasonDownloadMessage, setSeasonDownloadMessage] = useState<{ seasonId: number; text: string } | null>(null);
 
   const queryClient = useQueryClient();
   const { data: media, isLoading } = useQuery({
@@ -222,6 +273,22 @@ export default function MediaDetailPage() {
       a.click();
     } catch {
       // silently fail
+    } finally {
+      setLoadingId(null);
+    }
+  };
+
+  const handleDownloadSeason = async (seasonId: number) => {
+    setLoadingId(`dl-season-${seasonId}`);
+    setSeasonDownloadMessage(null);
+    try {
+      const { url, fields, missingCount } = await api.getSeasonDownload(seasonId);
+      postDownload(url, fields);
+      if (missingCount > 0) {
+        setSeasonDownloadMessage({ seasonId, text: `${missingCount} épisode(s) introuvable(s) sur le NAS, absent(s) du téléchargement.` });
+      }
+    } catch (err) {
+      setSeasonDownloadMessage({ seasonId, text: err instanceof Error ? err.message : 'Téléchargement de la saison impossible' });
     } finally {
       setLoadingId(null);
     }
@@ -440,6 +507,8 @@ export default function MediaDetailPage() {
               nasOnline={nasOnline}
               loadingId={loadingId}
               handleDownload={handleDownload}
+              onDownloadSeason={handleDownloadSeason}
+              seasonDownloadMessage={seasonDownloadMessage}
               onDeleteEpisode={handleDeleteEpisode}
               deletingEpisodeId={deleteEpisodeMutation.isPending ? (deleteEpisodeMutation.variables ?? null) : null}
               watchedEpisodeIds={watchedEpisodeIds}
