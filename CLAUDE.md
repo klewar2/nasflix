@@ -70,6 +70,7 @@ After editing the schema: `pnpm db:migrate` (dev) — production uses `db:migrat
 ## Frontend notes
 
 - `apps/web/src/lib/api-client.ts` is the single fetch wrapper (JWT injection, refresh handling); server state goes through TanStack Query; realtime via `use-sync-socket.ts` / `use-jobs-socket.ts`.
+- Downloads go through `apps/web/src/lib/direct-download.ts`: hidden iframe + a parallel probe request, aborted at its headers, to know when the download really starts (button loader). The probe must stay in `cors` mode: in `no-cors`, Firefox reads the whole zip before settling.
 - Netflix dark theme: primary `#e50914`, background `#09090b`.
 - `apps/tv` has no router library — page state is managed in `App.tsx`; keep webOS constraints in mind (old Chromium, key-based navigation, native subtitle rendering when possible).
 - `apps/tv` must also run on **Chromium 53** (TvChambre, webOS 4.4): no flex `gap`, CSS Grid, `aspect-ratio` or `inset` — space children with explicit margins (`.chip-row` in `tv.css` for wrapping chip rows), build grids as flex-wrap cells with %-width + padding, ratios with `padding-bottom`. `new KeyboardEvent(…, { keyCode })` leaves `keyCode` at 0 there (see the synthetic BACK in `main.tsx`).

@@ -1,6 +1,7 @@
 import { useParams, Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, resolveApiUrl } from '@/lib/api-client';
+import { startDirectDownload } from '@/lib/direct-download';
 import { useAuth } from '@/lib/auth';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -19,10 +20,10 @@ type SeasonsSectionProps = {
   isMember: boolean;
   isAdmin: boolean;
   nasOnline: boolean;
-  loadingId: string | null;
+  loadingKeys: ReadonlySet<string>;
   handleDownload: (fetchUrl: () => Promise<{ url: string }>, filename: string, key: string) => void;
-  onDownloadSeason: (seasonId: number) => void;
-  seasonDownloadMessage: { seasonId: number; text: string } | null;
+  onDownloadSeason: (seasonId: number, seasonNumber: number) => void;
+  downloadMessage: string | null;
   onDeleteEpisode: (episodeId: number) => void;
   deletingEpisodeId: number | null;
   watchedEpisodeIds: Set<number>;
@@ -35,27 +36,7 @@ const isEpOnNas = (ep: EpisodeResponse) => !!ep.nasPath && !ep.nasDeletedAt;
 const isEpZippable = (ep: EpisodeResponse) => isEpOnNas(ep) && ep.sourceType !== 'SEEDBOX';
 const isEpAvailable = (ep: EpisodeResponse) => isEpOnNas(ep) || !!ep.jellyfinItemId;
 
-/**
- * Téléchargement par formulaire POST : la liste des épisodes d'une saison est trop longue pour une URL.
- * La réponse étant une pièce jointe, la page reste affichée.
- */
-function postDownload(url: string, fields: Record<string, string>) {
-  const form = document.createElement('form');
-  form.method = 'POST';
-  form.action = url;
-  for (const [name, value] of Object.entries(fields)) {
-    const input = document.createElement('input');
-    input.type = 'hidden';
-    input.name = name;
-    input.value = value;
-    form.append(input);
-  }
-  document.body.append(form);
-  form.submit();
-  form.remove();
-}
-
-function SeasonsSection({ media, mediaTitle, isMember, isAdmin, nasOnline, loadingId, handleDownload, onDownloadSeason, seasonDownloadMessage, onDeleteEpisode, deletingEpisodeId, watchedEpisodeIds, onToggleEpisodeWatched, togglingEpisodeId }: SeasonsSectionProps) {
+function SeasonsSection({ media, mediaTitle, isMember, isAdmin, nasOnline, loadingKeys, handleDownload, onDownloadSeason, downloadMessage, onDeleteEpisode, deletingEpisodeId, watchedEpisodeIds, onToggleEpisodeWatched, togglingEpisodeId }: SeasonsSectionProps) {
   // Sort seasons descending, keep only seasons that have at least one available episode
   const sortedSeasons = [...(media.seasons ?? [])]
     .sort((a, b) => b.seasonNumber - a.seasonNumber)
@@ -118,8 +99,8 @@ function SeasonsSection({ media, mediaTitle, isMember, isAdmin, nasOnline, loadi
           {/* Un seul épisode : son bouton de téléchargement suffit (DSM ne ferait pas de zip) */}
           {isMember && zipCount > 1 && (
             <button
-              disabled={!nasOnline || loadingId === seasonKey}
-              onClick={() => onDownloadSeason(activeSeason.id)}
+              disabled={!nasOnline || loadingKeys.has(seasonKey)}
+              onClick={() => onDownloadSeason(activeSeason.id, activeSeason.seasonNumber)}
               className="flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer text-white text-sm transition-colors border border-zinc-700 flex-shrink-0 self-start"
               title={
                 !nasOnline ? 'NAS hors ligne'
@@ -127,7 +108,7 @@ function SeasonsSection({ media, mediaTitle, isMember, isAdmin, nasOnline, loadi
                     : `Télécharger les ${zipCount} épisodes en un seul zip`
               }
             >
-              {loadingId === seasonKey ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+              {loadingKeys.has(seasonKey) ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
               <span className="hidden sm:inline">Télécharger la saison</span>
               <span className="text-xs text-zinc-400">
                 {zipCount < availableCount ? `${zipCount}/${availableCount} ép.` : `${zipCount} ép.`}
@@ -135,9 +116,7 @@ function SeasonsSection({ media, mediaTitle, isMember, isAdmin, nasOnline, loadi
             </button>
           )}
         </div>
-        {seasonDownloadMessage?.seasonId === activeSeason.id && (
-          <p className="text-xs text-amber-400 mb-3" role="status">{seasonDownloadMessage.text}</p>
-        )}
+        {downloadMessage && <p className="text-xs text-amber-400 mb-3" role="status">{downloadMessage}</p>}
 
         {activeSeason.episodes?.some(isEpAvailable) ? (
           <div className="space-y-1">
@@ -185,12 +164,12 @@ function SeasonsSection({ media, mediaTitle, isMember, isAdmin, nasOnline, loadi
                       )}
                       {isMember && (epOnNas || epOnJellyfin) && (
                         <button
-                          disabled={(epOnNas && !nasOnline) || loadingId === `dl-${epKey}`}
+                          disabled={(epOnNas && !nasOnline) || loadingKeys.has(`dl-${epKey}`)}
                           onClick={() => handleDownload(() => api.getEpisodeDownloadUrl(ep.id), ep.nasFilename || epTitle, `dl-${epKey}`)}
                           className="p-1.5 rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer text-zinc-400 hover:text-white transition-colors border border-zinc-700"
                           title="Télécharger"
                         >
-                          {loadingId === `dl-${epKey}` ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
+                          {loadingKeys.has(`dl-${epKey}`) ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
                         </button>
                       )}
                       {isAdmin && (
@@ -223,8 +202,9 @@ export default function MediaDetailPage() {
   const isMember = !!cineClub;
 
   const [copied, setCopied] = useState(false);
-  const [loadingId, setLoadingId] = useState<string | null>(null);
-  const [seasonDownloadMessage, setSeasonDownloadMessage] = useState<{ seasonId: number; text: string } | null>(null);
+  // Un ensemble : chaque bouton garde son loader si plusieurs téléchargements se préparent en même temps
+  const [loadingKeys, setLoadingKeys] = useState<ReadonlySet<string>>(new Set());
+  const [downloadMessage, setDownloadMessage] = useState<string | null>(null);
 
   const queryClient = useQueryClient();
   const { data: media, isLoading } = useQuery({
@@ -263,36 +243,35 @@ export default function MediaDetailPage() {
     }
   };
 
-  const handleDownload = async (fetchUrl: () => Promise<{ url: string }>, filename: string, key: string) => {
-    setLoadingId(key);
+  /** Loader sur le bouton `key` jusqu'à ce que le téléchargement démarre réellement. */
+  const runDownload = async (key: string, label: string, prepare: () => Promise<{ url: string; fields?: Record<string, string>; missingCount?: number }>) => {
+    setLoadingKeys((keys) => new Set(keys).add(key));
+    setDownloadMessage(null);
     try {
-      const { url } = await fetchUrl();
-      const a = document.createElement('a');
-      a.href = resolveApiUrl(url);
-      a.download = filename;
-      a.click();
-    } catch {
-      // silently fail
+      const { url, fields, missingCount } = await prepare();
+      if (missingCount) {
+        setDownloadMessage(`${label} : ${missingCount} épisode(s) introuvable(s) sur le NAS, absent(s) du téléchargement.`);
+      }
+      await startDirectDownload(resolveApiUrl(url), {
+        fields,
+        onError: () => setDownloadMessage(`${label} : le téléchargement a été refusé par le serveur.`),
+      });
+    } catch (err) {
+      setDownloadMessage(`${label} : ${err instanceof Error ? err.message : 'téléchargement impossible'}`);
     } finally {
-      setLoadingId(null);
+      setLoadingKeys((keys) => {
+        const next = new Set(keys);
+        next.delete(key);
+        return next;
+      });
     }
   };
 
-  const handleDownloadSeason = async (seasonId: number) => {
-    setLoadingId(`dl-season-${seasonId}`);
-    setSeasonDownloadMessage(null);
-    try {
-      const { url, fields, missingCount } = await api.getSeasonDownload(seasonId);
-      postDownload(url, fields);
-      if (missingCount > 0) {
-        setSeasonDownloadMessage({ seasonId, text: `${missingCount} épisode(s) introuvable(s) sur le NAS, absent(s) du téléchargement.` });
-      }
-    } catch (err) {
-      setSeasonDownloadMessage({ seasonId, text: err instanceof Error ? err.message : 'Téléchargement de la saison impossible' });
-    } finally {
-      setLoadingId(null);
-    }
-  };
+  const handleDownload = (fetchUrl: () => Promise<{ url: string }>, filename: string, key: string) =>
+    runDownload(key, filename, fetchUrl);
+
+  const handleDownloadSeason = (seasonId: number, seasonNumber: number) =>
+    runDownload(`dl-season-${seasonId}`, `Saison ${seasonNumber}`, () => api.getSeasonDownload(seasonId));
 
   if (isLoading) {
     return (
@@ -410,11 +389,11 @@ export default function MediaDetailPage() {
                         )}
 
                         <button
-                          disabled={(movieOnNas && !nasOnline) || loadingId === `dl-${id}`}
+                          disabled={(movieOnNas && !nasOnline) || loadingKeys.has(`dl-${id}`)}
                           onClick={() => handleDownload(() => api.getDownloadUrl(Number(id)), media.nasFilename || mediaTitle, `dl-${id}`)}
                           className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer text-white text-sm transition-colors border border-zinc-700"
                         >
-                          {loadingId === `dl-${id}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                          {loadingKeys.has(`dl-${id}`) ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
                           Télécharger
                         </button>
                       </>
@@ -440,6 +419,9 @@ export default function MediaDetailPage() {
 
                   <AddToCollectionMenu mediaId={media.id} />
                 </div>
+              )}
+              {media.type === 'MOVIE' && downloadMessage && (
+                <p className="text-xs text-amber-400 mb-4" role="status">{downloadMessage}</p>
               )}
 
               {/* Bloc Sources : badges NAS / Jellyfin + chemins + actions super admin */}
@@ -505,10 +487,10 @@ export default function MediaDetailPage() {
               isMember={isMember}
               isAdmin={isAdmin}
               nasOnline={nasOnline}
-              loadingId={loadingId}
+              loadingKeys={loadingKeys}
               handleDownload={handleDownload}
               onDownloadSeason={handleDownloadSeason}
-              seasonDownloadMessage={seasonDownloadMessage}
+              downloadMessage={downloadMessage}
               onDeleteEpisode={handleDeleteEpisode}
               deletingEpisodeId={deleteEpisodeMutation.isPending ? (deleteEpisodeMutation.variables ?? null) : null}
               watchedEpisodeIds={watchedEpisodeIds}
